@@ -1,6 +1,32 @@
 {
   "schema_version": 2,
   "catalog_id": 1328,
-  "quality": "good",
-  "source": "alternative"
+  "quality": "unusable",
+  "source": "catalog",
+  "variants": {
+    "v-2e939f43-4eb7-47f4-811b-fc985e62b164": {
+      "sizes": [
+        "Small"
+      ],
+      "quality": "good",
+      "source": "alternative",
+      "file": "variants/v-2e939f43-4eb7-47f4-811b-fc985e62b164.svg"
+    },
+    "v-c3fc83be-9a4b-4c08-9c76-a6913e4316b2": {
+      "sizes": [
+        "Large"
+      ],
+      "quality": "good",
+      "source": "alternative",
+      "file": "variants/v-c3fc83be-9a4b-4c08-9c76-a6913e4316b2.svg"
+    },
+    "v-efa24e25-bd67-404a-b104-0f95138ad5d7": {
+      "sizes": [
+        "XXL"
+      ],
+      "quality": "good",
+      "source": "alternative",
+      "file": "variants/v-efa24e25-bd67-404a-b104-0f95138ad5d7.svg"
+    }
+  }
 }
