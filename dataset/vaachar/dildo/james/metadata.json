@@ -1,6 +1,32 @@
 {
   "schema_version": 2,
-  "catalog_id": 1777,
+  "record_id": "fantasytoybox:1777",
+  "catalog_id": null,
+  "vendor": "VaaChar",
+  "product_type": "Dildo",
+  "name": "James",
+  "product_url": "https://vaachar.de/products/james-l",
+  "species": "Equine",
   "quality": "good",
-  "source": "alternative"
+  "source": "alternative",
+  "tags": [
+    "equine",
+    "thick",
+    "medial-ring",
+    "balls"
+  ],
+  "features": [],
+  "sizes": [
+    {
+      "label": "Large",
+      "short_label": "L",
+      "price": 84,
+      "length": 6.9,
+      "circumference": 5.8,
+      "widest_circumference": 7.4,
+      "widest_label": "Medial Ring",
+      "unit": "in"
+    }
+  ],
+  "notes": "Removed from the Fantasy Toybox catalog in v244 (catalog ID 1777); details from v241."
 }

@@ -1,6 +1,43 @@
 {
   "schema_version": 2,
-  "catalog_id": 1779,
+  "record_id": "fantasytoybox:1779",
+  "catalog_id": null,
+  "vendor": "VaaChar",
+  "product_type": "Dildo",
+  "name": "Lothan",
+  "product_url": "https://vaachar.de/products/lothan",
+  "species": "Dragon",
   "quality": "good",
-  "source": "alternative"
+  "source": "alternative",
+  "tags": [
+    "tapered",
+    "ridges",
+    "heavy-texture",
+    "swell",
+    "thick"
+  ],
+  "features": [],
+  "sizes": [
+    {
+      "label": "Medium",
+      "short_label": "M",
+      "price": 60,
+      "length": 4.9,
+      "circumference": 3.1,
+      "widest_circumference": 6.3,
+      "widest_label": "Lower Shaft",
+      "unit": "in"
+    },
+    {
+      "label": "Large",
+      "short_label": "L",
+      "price": 84,
+      "length": 6.9,
+      "circumference": 4.3,
+      "widest_circumference": 8.7,
+      "widest_label": "Lower Shaft",
+      "unit": "in"
+    }
+  ],
+  "notes": "Removed from the Fantasy Toybox catalog in v244 (catalog ID 1779); details from v241."
 }

@@ -1,6 +1,42 @@
 {
   "schema_version": 2,
-  "catalog_id": 1776,
+  "record_id": "fantasytoybox:1776",
+  "catalog_id": null,
+  "vendor": "VaaChar",
+  "product_type": "Dildo",
+  "name": "Oisin",
+  "product_url": "https://vaachar.de/products/oisin",
+  "species": "Equine",
   "quality": "good",
-  "source": "alternative"
+  "source": "alternative",
+  "tags": [
+    "tapered",
+    "curved",
+    "medial-ring",
+    "balls"
+  ],
+  "features": [],
+  "sizes": [
+    {
+      "label": "Medium",
+      "short_label": "M",
+      "price": 60,
+      "length": 5.1,
+      "circumference": 4.3,
+      "widest_circumference": null,
+      "widest_label": null,
+      "unit": "in"
+    },
+    {
+      "label": "Large",
+      "short_label": "L",
+      "price": 84,
+      "length": 7.5,
+      "circumference": 6.2,
+      "widest_circumference": null,
+      "widest_label": null,
+      "unit": "in"
+    }
+  ],
+  "notes": "Removed from the Fantasy Toybox catalog in v244 (catalog ID 1776); details from v241."
 }

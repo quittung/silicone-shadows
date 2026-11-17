@@ -1,6 +1,30 @@
 {
   "schema_version": 2,
-  "catalog_id": 1778,
+  "record_id": "fantasytoybox:1778",
+  "catalog_id": null,
+  "vendor": "VaaChar",
+  "product_type": "Dildo",
+  "name": "Ryker",
+  "product_url": "https://vaachar.de/products/ryker",
+  "species": "Canine",
   "quality": "good",
-  "source": "alternative"
+  "source": "alternative",
+  "tags": [
+    "balls",
+    "knot"
+  ],
+  "features": [],
+  "sizes": [
+    {
+      "label": "Medium",
+      "short_label": "M",
+      "price": 55,
+      "length": 4.7,
+      "circumference": 3.7,
+      "widest_circumference": 6.2,
+      "widest_label": null,
+      "unit": "in"
+    }
+  ],
+  "notes": "Removed from the Fantasy Toybox catalog in v244 (catalog ID 1778); details from v241."
 }
