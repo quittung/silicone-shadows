@@ -361,9 +361,9 @@ class RevisionTest(unittest.TestCase):
 
         catalog = self.published()
         moderator = self.hosted_client("Moderator", True)
-        user = self.store.user_for_session(
+        user = self.store.session_for_token(
             moderator.cookies.get("silicone_shadows_session")
-        )
+        ).user
         metadata = GuestMetadata(
             vendor="Vendor",
             product_type="Type",

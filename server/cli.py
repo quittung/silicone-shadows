@@ -27,7 +27,17 @@ def main() -> None:
     )
     parser.add_argument("--pending", type=Path, default=Path(".local/hosted/pending"))
     parser.add_argument("--create-invite", metavar="NAME")
+    parser.add_argument(
+        "--login-link",
+        metavar="NAME",
+        help="create a ten-minute, one-use sign-in link for an existing account",
+    )
     parser.add_argument("--revoke-sessions", metavar="NAME")
+    parser.add_argument(
+        "--merge-users",
+        metavar="NAME",
+        help="fold duplicate accounts with this name into the oldest one",
+    )
     parser.add_argument("--reviewer", action="store_true")
     parser.add_argument(
         "--secure-cookies",
@@ -45,10 +55,21 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    if args.create_invite:
+    if args.create_invite or args.login_link:
         store = HostedStore(args.database)
-        token = store.create_invite(args.create_invite, args.reviewer)
-        print(f"Invite path: /invite/{token}")
+        try:
+            if args.create_invite:
+                token = store.create_invite(args.create_invite, args.reviewer)
+                print(f"Invite path: /invite/{token}")
+            else:
+                token = store.create_login_link(args.login_link)
+                print(f"Login link path (one use, expires in 10 minutes): /invite/{token}")
+        except ValueError as error:
+            parser.error(str(error))
+        return
+    if args.merge_users:
+        count = HostedStore(args.database).merge_users(args.merge_users)
+        print(f"Merged {count} duplicate account(s) into {args.merge_users}")
         return
     if args.revoke_sessions:
         count = HostedStore(args.database).revoke_sessions(args.revoke_sessions)

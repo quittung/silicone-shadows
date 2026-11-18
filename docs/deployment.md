@@ -14,12 +14,40 @@ Create a contributor invitation:
 
 Add `--reviewer` for an account that can moderate submissions. Invitations are
 one-use, expire after seven days, and are accepted by opening the generated
-`/invite/...` path on the hosted site.
+`/invite/...` path on the hosted site. Each invitation creates a new account, so
+an invitation is refused for a name that already has an account.
 
-Revoke a contributor's active sessions with:
+### Signing in on more devices
+
+Signed-in users open **Account → Link a device** to get a QR code and link that
+sign another device in to the same account. A device link works once, expires
+after ten minutes, and creating a new one replaces any unused link. The Account
+dialog also lists signed-in devices and can sign out any of them.
+
+Sessions expire after 90 days without use; using the site keeps them alive.
+Logging out ends only that device's session. Claims belong to the account, so
+they are released when its last device logs out.
+
+If no device is signed in any more, create a login link for the existing
+account:
+
+```sh
+.venv/bin/python -m server.cli --login-link alice
+```
+
+Revoke all of a contributor's sessions with:
 
 ```sh
 .venv/bin/python -m server.cli --revoke-sessions alice
+```
+
+Before device links existed, signing in on another device required a second
+invitation, which created a duplicate account with the same name. Fold such
+duplicates into the oldest account, keeping reviewer access if any of them had
+it, with:
+
+```sh
+.venv/bin/python -m server.cli --merge-users alice
 ```
 
 ## Linux service and nginx

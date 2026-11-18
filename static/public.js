@@ -649,7 +649,7 @@ new ResizeObserver(resizeCanvas).observe(wrap);
 fetch('/api/session').then(json).then(session => {
   sessionUser = session.user;
   $('#catalog-choice').hidden = !sessionUser;
-  $('#landing-logout').hidden = !sessionUser;
+  window.setupAccountButton($('#landing-account'), session);
   $('#submit-review').hidden = !sessionUser;
   $('#guest-contact').hidden = Boolean(sessionUser);
   $('#session-status').textContent = sessionUser
@@ -666,9 +666,4 @@ fetch('/api/session').then(json).then(session => {
     : 'Nothing is saved on the server; download before leaving.';
 }).catch(error => {
   $('#session-status').textContent = error.message;
-});
-
-$('#landing-logout').addEventListener('click', async () => {
-  await fetch('/api/logout', {method: 'POST'});
-  location.reload();
 });

@@ -4,6 +4,7 @@ import shutil
 import ssl
 import sys
 import tempfile
+import time
 import types
 import unittest
 import xml.etree.ElementTree as ET
@@ -849,6 +850,155 @@ class HostedAppTest(unittest.TestCase):
         self.assertIsNotNone(alice.get("/api/session").json()["user"])
         self.assertEqual(self.store.revoke_sessions("Alice"), 1)
         self.assertIsNone(alice.get("/api/session").json()["user"])
+
+    def test_device_link_signs_in_the_same_account_once(self) -> None:
+        laptop = self.login("Alice")
+        self.assertEqual(TestClient(self.app).post("/api/device-links").status_code, 401)
+        self.assertEqual(TestClient(self.app).get("/static/account.js").status_code, 200)
+        link = laptop.post("/api/device-links").json()
+        self.assertTrue(link["url"].startswith("http://testserver/invite/"))
+        self.assertTrue(link["qr"].startswith("data:image/svg+xml"))
+        self.assertEqual(link["expires_in"], 600)
+
+        phone = TestClient(self.app, headers={
+            "user-agent": "Mozilla/5.0 (Linux; Android 15) Chrome/140.0 Mobile Safari/537.36"
+        })
+        landing = phone.get(link["url"])
+        self.assertIn("Sign in on this device as <strong>Alice</strong>", landing.text)
+        self.assertNotIn("CC0", landing.text)
+        response = phone.post(link["url"], follow_redirects=False)
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(phone.get("/api/session").json()["user"]["name"], "Alice")
+        self.assertEqual(phone.post(link["url"]).status_code, 400)
+        self.assertIn("invalid, expired, or already used", phone.get(link["url"]).text)
+        with self.store.connect() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM users").fetchone()[0], 1)
+
+        sessions = phone.get("/api/sessions").json()["sessions"]
+        self.assertEqual(len(sessions), 2)
+        current = next(session for session in sessions if session["current"])
+        other = next(session for session in sessions if not session["current"])
+        self.assertEqual(current["label"], "Chrome on Android")
+        self.assertIsNotNone(current["created_at"])
+
+        first = laptop.post("/api/device-links").json()["url"]
+        second = laptop.post("/api/device-links").json()["url"]
+        self.assertEqual(TestClient(self.app).post(first).status_code, 400)
+        self.assertEqual(TestClient(self.app).post(second).status_code, 200)
+
+        bob = self.login("Bob")
+        self.assertEqual(bob.delete(f"/api/sessions/{other['id']}").status_code, 404)
+        self.assertEqual(phone.delete(f"/api/sessions/{other['id']}").status_code, 204)
+        self.assertIsNone(laptop.get("/api/session").json()["user"])
+        self.assertEqual(phone.get("/api/session").json()["user"]["name"], "Alice")
+
+    def test_redeeming_a_link_replaces_the_previous_session(self) -> None:
+        client = self.login("Alice")
+        self.login("Bob")
+        bob_link = self.store.create_login_link("Bob")
+        client.post(f"/invite/{bob_link}")
+        self.assertEqual(client.get("/api/session").json()["user"]["name"], "Bob")
+        with self.store.connect() as db:
+            alice_sessions = db.execute(
+                "SELECT count(*) FROM sessions JOIN users ON users.id = user_id "
+                "WHERE name = 'Alice'"
+            ).fetchone()[0]
+        self.assertEqual(alice_sessions, 0)
+
+    def test_sessions_slide_forward_at_most_daily(self) -> None:
+        client = self.login("Alice")
+        token = client.cookies.get("silicone_shadows_session")
+        with self.store.connect() as db:
+            created = db.execute("SELECT expires_at FROM sessions").fetchone()[0]
+
+        response = client.get("/api/session")
+        self.assertNotIn("set-cookie", response.headers)
+
+        later = time.time() + 60 * 24 * 60 * 60
+        with patch("server.hosted.time.time", return_value=later):
+            response = client.get("/api/session")
+        self.assertIn("silicone_shadows_session=", response.headers["set-cookie"])
+        self.assertIn("Max-Age=7776000", response.headers["set-cookie"])
+        self.assertEqual(client.cookies.get("silicone_shadows_session"), token)
+        with self.store.connect() as db:
+            renewed, seen = db.execute(
+                "SELECT expires_at, last_seen_at FROM sessions"
+            ).fetchone()
+        self.assertGreater(renewed, created + 59 * 24 * 60 * 60)
+        self.assertAlmostEqual(seen, later)
+
+        with patch("server.hosted.time.time", return_value=later + 91 * 24 * 60 * 60):
+            self.assertIsNone(client.get("/api/session").json()["user"])
+
+    def test_logout_releases_claims_only_after_the_last_device(self) -> None:
+        laptop = self.login("Alice")
+        phone = TestClient(self.app)
+        phone.post(laptop.post("/api/device-links").json()["url"])
+        self.assertEqual(laptop.post("/api/items/sample/prepare").status_code, 200)
+
+        self.assertEqual(phone.post("/api/logout").status_code, 204)
+        self.assertIsNone(phone.get("/api/session").json()["user"])
+        self.assertEqual(laptop.get("/api/session").json()["user"]["name"], "Alice")
+        self.assertIn("sample", self.store.claims())
+
+        self.assertEqual(laptop.post("/api/logout").status_code, 204)
+        self.assertEqual(self.store.claims(), {})
+
+    def test_invites_refuse_existing_names_and_login_links_need_one_account(self) -> None:
+        self.login("Alice")
+        with self.assertRaisesRegex(ValueError, "create a login link"):
+            self.store.create_invite("Alice")
+        self.store.create_invite("Bob")
+        with self.assertRaisesRegex(ValueError, "pending invite"):
+            self.store.create_invite("Bob")
+        with self.assertRaisesRegex(ValueError, "no account"):
+            self.store.create_login_link("Carol")
+        link = self.store.create_login_link("Alice")
+        self.assertTrue(self.store.invite(link).existing_user)
+        with patch("server.hosted.time.time", return_value=time.time() + 601):
+            self.assertIsNone(self.store.invite(link))
+            self.assertIsNone(self.store.redeem_invite(link))
+
+    def test_merge_users_folds_duplicates_into_the_oldest_account(self) -> None:
+        contributor = self.login("Alice")
+        with self.store.connect() as db:
+            reviewer_id = db.execute(
+                "INSERT INTO users(name, reviewer, created_at) VALUES ('Alice', 1, 0)"
+            ).lastrowid
+        reviewer_link = self.store.create_device_link(reviewer_id)
+        reviewer = TestClient(self.app)
+        reviewer.post(f"/invite/{reviewer_link}")
+        self.assertEqual(reviewer.post("/api/items/sample/prepare").status_code, 200)
+        with self.assertRaisesRegex(ValueError, "merge them first"):
+            self.store.create_login_link("Alice")
+
+        self.assertEqual(self.store.merge_users("Alice"), 1)
+        self.assertEqual(self.store.merge_users("Alice"), 0)
+        with self.store.connect() as db:
+            users = db.execute("SELECT id, reviewer FROM users").fetchall()
+        self.assertEqual(len(users), 1)
+        self.assertEqual(users[0]["reviewer"], 1)
+        self.assertEqual(self.store.claims()["sample"]["user_id"], users[0]["id"])
+        for client in (contributor, reviewer):
+            self.assertTrue(client.get("/api/session").json()["user"]["reviewer"])
+        self.assertEqual(len(reviewer.get("/api/sessions").json()["sessions"]), 2)
+
+    def test_device_labels_summarize_user_agents(self) -> None:
+        from server.routes.pages import device_label
+
+        cases = {
+            "Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0":
+                "Firefox on Linux",
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 "
+            "(KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1":
+                "Safari on iPhone",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like "
+            "Gecko) Chrome/141.0 Safari/537.36 Edg/141.0":
+                "Edge on Windows",
+            "": "Unknown device",
+        }
+        for agent, label in cases.items():
+            self.assertEqual(device_label(agent), label)
 
     def test_claim_conflict_can_resume_or_release_existing_product(self) -> None:
         shutil.copy(self.input_dir / "sample.jpg", self.input_dir / "other.jpg")

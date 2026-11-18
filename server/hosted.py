@@ -16,7 +16,9 @@ from pathlib import Path
 
 CLAIM_IDLE_SECONDS = 3 * 60
 CLAIM_MAX_SECONDS = 15 * 60
-SESSION_SECONDS = 30 * 24 * 60 * 60
+SESSION_SECONDS = 90 * 24 * 60 * 60
+SESSION_RENEW_SECONDS = 24 * 60 * 60
+DEVICE_LINK_SECONDS = 10 * 60
 TICKET_SECONDS = 5 * 60
 TICKET_HEARTBEAT_SECONDS = 30
 UPLOAD_RESERVATION_SECONDS = 30
@@ -35,6 +37,19 @@ class User:
     id: int
     name: str
     reviewer: bool
+
+
+@dataclass(frozen=True)
+class Session:
+    id: int
+    user: User
+    renewed: bool
+
+
+@dataclass(frozen=True)
+class Invite:
+    name: str
+    existing_user: bool
 
 
 class ClaimError(Exception):
@@ -61,12 +76,16 @@ class HostedStore:
                     token_hash TEXT PRIMARY KEY,
                     name TEXT NOT NULL,
                     reviewer INTEGER NOT NULL DEFAULT 0,
-                    expires_at REAL NOT NULL
+                    expires_at REAL NOT NULL,
+                    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE
                 );
                 CREATE TABLE IF NOT EXISTS sessions (
                     token_hash TEXT PRIMARY KEY,
                     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                    expires_at REAL NOT NULL
+                    expires_at REAL NOT NULL,
+                    created_at REAL NOT NULL DEFAULT 0,
+                    last_seen_at REAL NOT NULL DEFAULT 0,
+                    label TEXT NOT NULL DEFAULT ''
                 );
                 CREATE TABLE IF NOT EXISTS claims (
                     item_id TEXT PRIMARY KEY,
@@ -88,13 +107,32 @@ class HostedStore:
                 );
                 """
             )
-            columns = {
-                row["name"] for row in db.execute("PRAGMA table_info(submissions)")
-            }
-            if "kind" not in columns:
-                db.execute(
-                    "ALTER TABLE submissions ADD COLUMN kind TEXT NOT NULL DEFAULT 'catalog'"
-                )
+            self._add_missing_columns(
+                db, "submissions", {"kind": "TEXT NOT NULL DEFAULT 'catalog'"}
+            )
+            self._add_missing_columns(
+                db,
+                "invites",
+                {"user_id": "INTEGER REFERENCES users(id) ON DELETE CASCADE"},
+            )
+            self._add_missing_columns(
+                db,
+                "sessions",
+                {
+                    "created_at": "REAL NOT NULL DEFAULT 0",
+                    "last_seen_at": "REAL NOT NULL DEFAULT 0",
+                    "label": "TEXT NOT NULL DEFAULT ''",
+                },
+            )
+
+    @staticmethod
+    def _add_missing_columns(
+        db: sqlite3.Connection, table: str, columns: dict[str, str]
+    ) -> None:
+        existing = {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}
+        for name, definition in columns.items():
+            if name not in existing:
+                db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
 
     def connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=5)
@@ -106,71 +144,169 @@ class HostedStore:
     def create_invite(
         self, name: str, reviewer: bool = False, lifetime: float = 7 * 24 * 60 * 60
     ) -> str:
+        """Invite a new contributor; existing accounts get device links instead."""
         name = name.strip()
         if not name:
             raise ValueError("invite name must not be empty")
-        token = secrets.token_urlsafe(32)
+        now = time.time()
         with self.connect() as db:
+            db.execute("DELETE FROM invites WHERE expires_at <= ?", (now,))
+            taken = db.execute(
+                "SELECT 1 FROM users WHERE name = ? UNION ALL "
+                "SELECT 1 FROM invites WHERE name = ? AND user_id IS NULL",
+                (name, name),
+            ).fetchone()
+            if taken:
+                raise ValueError(
+                    f"{name} already has an account or a pending invite; "
+                    "create a login link instead"
+                )
+            token = secrets.token_urlsafe(32)
             db.execute(
-                "DELETE FROM invites WHERE expires_at <= ?",
-                (time.time(),),
-            )
-            db.execute(
-                "INSERT INTO invites VALUES (?, ?, ?, ?)",
-                (token_hash(token), name, reviewer, time.time() + lifetime),
+                "INSERT INTO invites(token_hash, name, reviewer, expires_at) "
+                "VALUES (?, ?, ?, ?)",
+                (token_hash(token), name, reviewer, now + lifetime),
             )
         return token
 
-    def redeem_invite(self, token: str) -> tuple[str, User] | None:
+    def create_device_link(self, user_id: int) -> str:
+        """Create a short-lived, one-use link that signs a new device in as user_id.
+
+        Creating a link replaces any unused link for the same account.
+        """
         now = time.time()
-        session = secrets.token_urlsafe(32)
+        token = secrets.token_urlsafe(32)
+        with self.connect() as db:
+            user = db.execute(
+                "SELECT name, reviewer FROM users WHERE id = ?", (user_id,)
+            ).fetchone()
+            if not user:
+                raise ValueError("account does not exist")
+            db.execute(
+                "DELETE FROM invites WHERE expires_at <= ? OR user_id = ?",
+                (now, user_id),
+            )
+            db.execute(
+                "INSERT INTO invites(token_hash, name, reviewer, expires_at, user_id) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    token_hash(token),
+                    user["name"],
+                    user["reviewer"],
+                    now + DEVICE_LINK_SECONDS,
+                    user_id,
+                ),
+            )
+        return token
+
+    def create_login_link(self, name: str) -> str:
+        with self.connect() as db:
+            rows = db.execute("SELECT id FROM users WHERE name = ?", (name,)).fetchall()
+        if not rows:
+            raise ValueError(f"no account is named {name}")
+        if len(rows) > 1:
+            raise ValueError(f"{name} has {len(rows)} accounts; merge them first")
+        return self.create_device_link(rows[0]["id"])
+
+    def invite(self, token: str) -> Invite | None:
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT name, user_id FROM invites "
+                "WHERE token_hash = ? AND expires_at > ?",
+                (token_hash(token), time.time()),
+            ).fetchone()
+        return Invite(row["name"], row["user_id"] is not None) if row else None
+
+    def redeem_invite(self, token: str, label: str = "") -> tuple[str, User] | None:
+        """Consume an invite or device link and start a session for its account."""
+        now = time.time()
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            db.execute(
-                "DELETE FROM invites WHERE expires_at <= ?",
-                (now,),
-            )
+            db.execute("DELETE FROM invites WHERE expires_at <= ?", (now,))
             invite = db.execute(
                 "SELECT * FROM invites WHERE token_hash = ?",
                 (token_hash(token),),
             ).fetchone()
-            if not invite or invite["expires_at"] <= now:
+            if not invite:
                 return None
-            user_id = db.execute(
-                "INSERT INTO users(name, reviewer, created_at) VALUES (?, ?, ?)",
-                (invite["name"], invite["reviewer"], now),
-            ).lastrowid
             db.execute(
                 "DELETE FROM invites WHERE token_hash = ?", (invite["token_hash"],)
             )
+            if invite["user_id"] is None:
+                user = User(
+                    db.execute(
+                        "INSERT INTO users(name, reviewer, created_at) VALUES (?, ?, ?)",
+                        (invite["name"], invite["reviewer"], now),
+                    ).lastrowid,
+                    invite["name"],
+                    bool(invite["reviewer"]),
+                )
+            else:
+                row = db.execute(
+                    "SELECT id, name, reviewer FROM users WHERE id = ?",
+                    (invite["user_id"],),
+                ).fetchone()
+                user = User(row["id"], row["name"], bool(row["reviewer"]))
+            session = secrets.token_urlsafe(32)
             db.execute(
-                "INSERT INTO sessions VALUES (?, ?, ?)",
-                (token_hash(session), user_id, now + SESSION_SECONDS),
+                "INSERT INTO sessions(token_hash, user_id, expires_at, created_at, "
+                "last_seen_at, label) VALUES (?, ?, ?, ?, ?, ?)",
+                (token_hash(session), user.id, now + SESSION_SECONDS, now, now, label),
             )
-        return session, User(user_id, invite["name"], bool(invite["reviewer"]))
+        return session, user
 
-    def user_for_session(self, token: str | None) -> User | None:
+    def session_for_token(self, token: str | None) -> Session | None:
+        """Resolve a session cookie, sliding its expiry forward at most once a day."""
         if not token:
             return None
         now = time.time()
         with self.connect() as db:
             row = db.execute(
                 """
-                SELECT users.id, users.name, users.reviewer
+                SELECT sessions.rowid AS session_id, sessions.expires_at,
+                       users.id, users.name, users.reviewer
                 FROM sessions JOIN users ON users.id = sessions.user_id
                 WHERE sessions.token_hash = ? AND sessions.expires_at > ?
                 """,
                 (token_hash(token), now),
             ).fetchone()
             db.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
-        return User(row["id"], row["name"], bool(row["reviewer"])) if row else None
-
-    def logout(self, token: str | None) -> None:
-        if token:
-            with self.connect() as db:
+            if not row:
+                return None
+            renewed = row["expires_at"] - now < SESSION_SECONDS - SESSION_RENEW_SECONDS
+            if renewed:
                 db.execute(
-                    "DELETE FROM sessions WHERE token_hash = ?", (token_hash(token),)
+                    "UPDATE sessions SET expires_at = ?, last_seen_at = ? "
+                    "WHERE rowid = ?",
+                    (now + SESSION_SECONDS, now, row["session_id"]),
                 )
+        return Session(
+            row["session_id"],
+            User(row["id"], row["name"], bool(row["reviewer"])),
+            renewed,
+        )
+
+    def user_sessions(self, user_id: int) -> list[sqlite3.Row]:
+        with self.connect() as db:
+            return db.execute(
+                "SELECT rowid AS id, label, created_at, last_seen_at FROM sessions "
+                "WHERE user_id = ? AND expires_at > ? ORDER BY last_seen_at DESC",
+                (user_id, time.time()),
+            ).fetchall()
+
+    def end_session(self, user_id: int, session_id: int) -> int | None:
+        """End one of user_id's sessions and return how many remain, or None."""
+        with self.connect() as db:
+            cursor = db.execute(
+                "DELETE FROM sessions WHERE rowid = ? AND user_id = ?",
+                (session_id, user_id),
+            )
+            if cursor.rowcount != 1:
+                return None
+            return db.execute(
+                "SELECT count(*) FROM sessions WHERE user_id = ? AND expires_at > ?",
+                (user_id, time.time()),
+            ).fetchone()[0]
 
     def revoke_sessions(self, name: str) -> int:
         with self.connect() as db:
@@ -180,6 +316,34 @@ class HostedStore:
                 (name,),
             )
         return cursor.rowcount
+
+    def merge_users(self, name: str) -> int:
+        """Fold duplicate accounts named name into the oldest one.
+
+        Sessions, claims, submissions and links move to the kept account, which
+        keeps reviewer access if any duplicate had it. Returns the number of
+        accounts removed.
+        """
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                "SELECT id, reviewer FROM users WHERE name = ? ORDER BY id", (name,)
+            ).fetchall()
+            if len(rows) < 2:
+                return 0
+            keep, duplicates = rows[0]["id"], [row["id"] for row in rows[1:]]
+            placeholders = ", ".join("?" * len(duplicates))
+            for table in ("sessions", "claims", "submissions", "invites"):
+                db.execute(
+                    f"UPDATE {table} SET user_id = ? WHERE user_id IN ({placeholders})",
+                    (keep, *duplicates),
+                )
+            db.execute(
+                "UPDATE users SET reviewer = ? WHERE id = ?",
+                (any(row["reviewer"] for row in rows), keep),
+            )
+            db.execute(f"DELETE FROM users WHERE id IN ({placeholders})", duplicates)
+        return len(duplicates)
 
     @staticmethod
     def claim_is_live(row: sqlite3.Row, now: float) -> bool:

@@ -32,13 +32,12 @@
     }
     nav.appendChild(link);
   }
-  const logout = document.createElement('button');
-  logout.id = 'logout';
-  logout.className = 'nav-logout';
-  logout.type = 'button';
-  logout.textContent = 'Log out';
-  logout.hidden = true;
-  root.append(nav, logout);
+  const account = document.createElement('button');
+  account.className = 'nav-account';
+  account.type = 'button';
+  account.textContent = 'Account';
+  account.hidden = true;
+  root.append(nav, account);
   const catalogButton = document.createElement('button');
   catalogButton.type = 'button';
   catalogButton.className = 'nav-catalog';
@@ -46,13 +45,13 @@
   catalogButton.setAttribute('aria-haspopup', 'dialog');
   root.insertBefore(catalogButton, nav);
   const catalogDialog = document.createElement('dialog');
-  catalogDialog.className = 'catalog-dialog';
+  catalogDialog.className = 'app-dialog catalog-dialog';
   catalogDialog.setAttribute('aria-labelledby', 'catalog-title');
   catalogDialog.innerHTML = `<h2 id="catalog-title">Toybox catalog</h2>
     <p data-catalog-status role="status" aria-live="polite"></p>
-    <p data-catalog-checked class="catalog-note"></p>
+    <p data-catalog-checked class="app-dialog-note"></p>
     <p data-catalog-error role="alert"></p>
-    <div><button type="button" data-catalog-check>Check now</button>
+    <div class="app-dialog-actions"><button type="button" data-catalog-check>Check now</button>
     <button type="button" data-catalog-update hidden>Update catalog</button>
     <button type="button" data-catalog-close>Close</button></div>`;
   document.body.append(catalogDialog);
@@ -145,7 +144,7 @@
       link.hidden = session.hosted && !session.user;
     }
     requestAnimationFrame(centerActive);
-    logout.hidden = !session.user;
+    window.setupAccountButton(account, session);
     moderateLink.hidden = !session.user?.reviewer;
     if (session.user?.reviewer) {
       await refreshModerationCount();
@@ -158,14 +157,4 @@
     return session;
   })();
 
-  logout.addEventListener('click', async () => {
-    logout.disabled = true;
-    try {
-      await window.beforeAppLogout?.();
-      await fetch('/api/logout', {method: 'POST'});
-      location.href = '/';
-    } catch (_) {
-      logout.disabled = false;
-    }
-  });
 })();
