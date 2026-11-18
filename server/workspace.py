@@ -24,33 +24,11 @@ from .artifacts import (
     normalize_source,
     read_state,
 )
+from .background_removal import BackgroundRemover
 from .catalog import has_measurements, slug, ssl_context_for
 from .catalog_checks import measurement_issues
 from .hosted import HostedStore, PublicQueue, User
 from .models import GuestMetadata, IndependentSubmission, ReviewState
-
-# Pinned because rembg's default model changes between releases; u2net fits the
-# hosted server's memory, while the newer bria-rmbg default needs over 1 GB.
-REMBG_MODEL = "u2net"
-
-
-def rembg_session_options():
-    """ONNX Runtime options that keep u2net's resident memory low.
-
-    The default CPU arena keeps inference's peak allocations (about 500 MB for
-    u2net) after every run, and extended graph optimizations duplicate weights.
-    Without them a loaded session settles near 250 MB instead of 870 MB, at
-    roughly 15% slower inference and masks within 2/255 of the defaults.
-    """
-    import onnxruntime
-
-    options = onnxruntime.SessionOptions()
-    options.enable_cpu_mem_arena = False
-    options.enable_mem_pattern = False
-    options.graph_optimization_level = (
-        onnxruntime.GraphOptimizationLevel.ORT_ENABLE_BASIC
-    )
-    return options
 
 SOURCE_SUFFIXES = {".bmp", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"}
 RATINGS = {"unusable", "bad_perspective", "good"}
@@ -103,7 +81,7 @@ class Workspace:
         self._independent_cache = None
         self.load_catalog(products_path)
 
-        self._rembg_session = None
+        self.background_remover = BackgroundRemover()
         self._image_ssl_context = ssl_context_for(image_base_url or "")
         self.session_lock = threading.RLock()
         self._download_lock = threading.Lock()
@@ -404,21 +382,8 @@ class Workspace:
             self._prune_catalog_cache()
 
     def remove_background(self, data: bytes) -> bytes:
-        with Image.open(BytesIO(data)) as image:
-            source = normalize_source(image)
-            if source.mode == "RGBA" and source.getchannel("A").getextrema()[0] < 255:
-                # An existing cutout is already a mask; don't infer its shape again.
-                output = BytesIO()
-                source.save(output, format="PNG")
-                return output.getvalue()
-        from rembg import new_session, remove
-
         with self.session_lock:
-            if self._rembg_session is None:
-                self._rembg_session = new_session(
-                    REMBG_MODEL, sess_opts=rembg_session_options()
-                )
-            return remove(data, session=self._rembg_session)
+            return self.background_remover.remove(data)
 
     def sources(self) -> dict[str, Path]:
         found: dict[str, Path] = {}

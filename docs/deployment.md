@@ -108,8 +108,8 @@ backs up the current deployment, publishes non-HTML assets before HTML, and
 runs `admin/smoke_check.py` against the public site. The smoke checks load the
 pages and data endpoints, confirm the authentication boundary, and run one real
 guest background removal, which loads the model as the editor would. The
-service must then stay up without restarting, and the script prints its memory
-and swap use. Backend deployments also back up SQLite and restart the service.
+service must then stay up without restarting, and its peak memory plus swap
+must stay within the budget set in the script. Backend deployments also back up SQLite and restart the service.
 Failed checks restore the prior code; database backups are retained but never
 restored automatically.
 

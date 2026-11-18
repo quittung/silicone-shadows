@@ -215,9 +215,18 @@ if [[ $(systemctl show -p MainPID --value "$service") != "$main_pid" || \
   echo "The service restarted during the smoke checks; check journalctl -u $service" >&2
   false
 fi
-memory=$(systemctl show -p MemoryCurrent --value "$service")
-swap=$(systemctl show -p MemorySwapCurrent --value "$service")
-echo "Service memory: $((memory / 1048576)) MiB RAM, $((swap / 1048576)) MiB swap"
+# The host has about 950 MiB of RAM. After the smoke checks have loaded the
+# background-removal model, the service's peak RAM plus swap must leave room
+# for the OS and nginx; measured at about 630 MiB in November 2026.
+memory_budget_mib=750
+peak=$(( $(systemctl show -p MemoryPeak --value "$service") / 1048576 ))
+memory=$(( $(systemctl show -p MemoryCurrent --value "$service") / 1048576 ))
+swap=$(( $(systemctl show -p MemorySwapCurrent --value "$service") / 1048576 ))
+echo "Service memory: $memory MiB RAM (peak $peak MiB), $swap MiB swap; budget $memory_budget_mib MiB"
+if (( peak + swap > memory_budget_mib )); then
+  echo "Service memory exceeds the $memory_budget_mib MiB budget; profile it with admin/memory_profile.py" >&2
+  false
+fi
 
 trap - ERR INT TERM HUP
 echo "Deployment verified: $stamp"

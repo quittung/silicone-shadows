@@ -9,6 +9,19 @@ Run the checks with:
 Additional server options are available through
 `.venv/bin/python -m server.cli --help`.
 
+## Memory footprint
+
+The hosted server has about 950 MiB of RAM, and deployments enforce a memory
+budget after their smoke checks (see `admin/deploy.sh`). Measure background
+removal's footprint locally, before and after changes that may affect it:
+
+```sh
+.venv/bin/python admin/memory_profile.py
+```
+
+It reports resident memory after the first removal, after the rest of the
+sample images, and the process peak. Pass image paths to profile other inputs.
+
 ## Project structure
 
 ```text
@@ -18,6 +31,7 @@ server/
 ├── catalog.py            # catalog download, trust configuration and slugs
 ├── artifacts.py          # review-file I/O and mask/SVG helpers
 ├── workspace.py          # catalog, image cache, review state and prefetching
+├── background_removal.py # rembg model choice and low-memory session
 ├── hosted.py             # SQLite state, claims, sessions and guest queue
 ├── models.py             # validated request and review-state shapes
 └── routes/
