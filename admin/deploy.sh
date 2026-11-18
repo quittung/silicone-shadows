@@ -52,8 +52,9 @@ while IFS= read -r -d '' relative; do
   install -D -m 0644 "$ROOT/$relative" "$snapshot/$relative"
 done < <(git -C "$ROOT" ls-files -z --cached --others --exclude-standard -- "${RUNTIME_PATHS[@]}")
 
-# Not part of the runtime; staged only so the server can run it after promotion.
-install -m 0644 "$ROOT/admin/smoke_check.py" "$snapshot/smoke_check.py"
+# Deploy-time helpers live under tools/: staged and checksummed with the
+# runtime, but never installed into the app or its deployed manifest.
+install -D -m 0644 "$ROOT/admin/smoke_check.py" "$snapshot/tools/smoke_check.py"
 
 commit=$(git -C "$ROOT" rev-parse HEAD)
 dirty=0
@@ -62,7 +63,8 @@ stamp=$(date -u +%Y%m%dT%H%M%SZ)
 printf 'commit=%s\ndirty=%s\ndeployed_at=%s\n' "$commit" "$dirty" "$stamp" > "$snapshot/DEPLOYED_REVISION"
 (
   cd "$snapshot"
-  find . -type f ! -name .deploy-manifest -print0 | sort -z | xargs -0 sha256sum > .deploy-manifest
+  find . -type f ! -name .deploy-manifest ! -path './tools/*' -print0 | sort -z | xargs -0 sha256sum > .deploy-manifest
+  find tools -type f -print0 | sort -z | xargs -0 sha256sum > .tools-manifest
 )
 
 local_requirements=$(sha256sum "$ROOT/requirements.txt" | cut -d ' ' -f 1)
@@ -134,6 +136,7 @@ backup_runtime=$backup/runtime
 
 cd "$stage"
 sha256sum --quiet -c .deploy-manifest
+sha256sum --quiet -c .tools-manifest
 systemctl is-active --quiet "$service"
 mkdir -p "$backup_runtime"
 for directory in server static certificates; do
@@ -204,7 +207,7 @@ done
 (cd "$app" && sha256sum --quiet -c DEPLOYED_MANIFEST.sha256)
 main_pid=$(systemctl show -p MainPID --value "$service")
 restarts=$(systemctl show -p NRestarts --value "$service")
-"$app/.venv/bin/python" -I "$stage/smoke_check.py" "$public_url"
+"$app/.venv/bin/python" -I "$stage/tools/smoke_check.py" "$public_url"
 sleep 5
 systemctl is-active --quiet "$service"
 if [[ $(systemctl show -p MainPID --value "$service") != "$main_pid" || \
