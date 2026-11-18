@@ -89,7 +89,12 @@ class ImageImportTest(unittest.TestCase):
                 files={"image": ("opaque.png", png_bytes(opaque), "image/png")},
             )
         self.assertEqual(response.status_code, 200, response.text)
-        self.rembg.new_session.assert_called_once_with("u2net")
+        self.rembg.new_session.assert_called_once()
+        model, = self.rembg.new_session.call_args.args
+        options = self.rembg.new_session.call_args.kwargs["sess_opts"]
+        self.assertEqual(model, "u2net")
+        self.assertFalse(options.enable_cpu_mem_arena)
+        self.assertFalse(options.enable_mem_pattern)
         self.rembg.remove.assert_called_once()
 
     def test_palette_transparency_is_preserved(self):

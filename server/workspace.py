@@ -33,6 +33,25 @@ from .models import GuestMetadata, IndependentSubmission, ReviewState
 # hosted server's memory, while the newer bria-rmbg default needs over 1 GB.
 REMBG_MODEL = "u2net"
 
+
+def rembg_session_options():
+    """ONNX Runtime options that keep u2net's resident memory low.
+
+    The default CPU arena keeps inference's peak allocations (about 500 MB for
+    u2net) after every run, and extended graph optimizations duplicate weights.
+    Without them a loaded session settles near 250 MB instead of 870 MB, at
+    roughly 15% slower inference and masks within 2/255 of the defaults.
+    """
+    import onnxruntime
+
+    options = onnxruntime.SessionOptions()
+    options.enable_cpu_mem_arena = False
+    options.enable_mem_pattern = False
+    options.graph_optimization_level = (
+        onnxruntime.GraphOptimizationLevel.ORT_ENABLE_BASIC
+    )
+    return options
+
 SOURCE_SUFFIXES = {".bmp", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"}
 RATINGS = {"unusable", "bad_perspective", "good"}
 PREFETCH_LOW_WATER = 2
@@ -396,7 +415,9 @@ class Workspace:
 
         with self.session_lock:
             if self._rembg_session is None:
-                self._rembg_session = new_session(REMBG_MODEL)
+                self._rembg_session = new_session(
+                    REMBG_MODEL, sess_opts=rembg_session_options()
+                )
             return remove(data, session=self._rembg_session)
 
     def sources(self) -> dict[str, Path]:
