@@ -174,7 +174,7 @@ class ReviewAppTest(unittest.TestCase):
                 return Response()
 
             fake_rembg = types.ModuleType("rembg")
-            fake_rembg.new_session = lambda: object()
+            fake_rembg.new_session = lambda model: object()
             fake_rembg.remove = lambda data, session: data
             app = create_app(
                 input_dir,
@@ -370,7 +370,7 @@ class ReviewAppTest(unittest.TestCase):
                     return image_data
 
             fake_rembg = types.ModuleType("rembg")
-            fake_rembg.new_session = lambda: object()
+            fake_rembg.new_session = lambda model: object()
             fake_rembg.remove = lambda data, session: data
             with (
                 patch(
@@ -416,7 +416,7 @@ class ReviewAppTest(unittest.TestCase):
                     return png_bytes(image.convert("RGBA"))
 
             fake_rembg = types.ModuleType("rembg")
-            fake_rembg.new_session = lambda: object()
+            fake_rembg.new_session = lambda model: object()
             fake_rembg.remove = fake_remove
             with patch.dict(sys.modules, {"rembg": fake_rembg}):
                 with TestClient(create_app(input_dir, work_dir)) as client:
@@ -777,7 +777,7 @@ class ReviewAppTest(unittest.TestCase):
                         return png_bytes(image.convert("RGBA"))
 
                 fake_rembg = types.ModuleType("rembg")
-                fake_rembg.new_session = lambda: object()
+                fake_rembg.new_session = lambda model: object()
                 fake_rembg.remove = fake_remove
                 with patch.dict(sys.modules, {"rembg": fake_rembg}):
                     response = client.post(

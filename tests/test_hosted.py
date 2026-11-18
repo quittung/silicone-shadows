@@ -107,7 +107,7 @@ class HostedAppTest(unittest.TestCase):
 
     def public_proof(self, client: TestClient) -> str:
         fake_rembg = types.ModuleType("rembg")
-        fake_rembg.new_session = lambda: object()
+        fake_rembg.new_session = lambda model: object()
         fake_rembg.remove = lambda data, session: data
         ticket = client.post("/api/public/queue").json()["ticket"]
         client.post("/api/public/queue/status", json={"ticket": ticket})
@@ -196,7 +196,7 @@ class HostedAppTest(unittest.TestCase):
         self.assertEqual(self.store.claims()["sample"]["name"], "Alice")
 
         fake_rembg = types.ModuleType("rembg")
-        fake_rembg.new_session = lambda: object()
+        fake_rembg.new_session = lambda model: object()
         fake_rembg.remove = lambda data, session: data
         with patch.dict(sys.modules, {"rembg": fake_rembg}):
             alternative = alice.post(
@@ -688,7 +688,7 @@ class HostedAppTest(unittest.TestCase):
 
     def test_public_queue_processes_without_persistent_job_state(self) -> None:
         fake_rembg = types.ModuleType("rembg")
-        fake_rembg.new_session = lambda: object()
+        fake_rembg.new_session = lambda model: object()
         fake_rembg.remove = lambda data, session: data
         client = TestClient(self.app)
         queued = client.post("/api/public/queue")

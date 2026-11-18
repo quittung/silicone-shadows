@@ -29,6 +29,10 @@ from .catalog_checks import measurement_issues
 from .hosted import HostedStore, PublicQueue, User
 from .models import GuestMetadata, IndependentSubmission, ReviewState
 
+# Pinned because rembg's default model changes between releases; u2net fits the
+# hosted server's memory, while the newer bria-rmbg default needs over 1 GB.
+REMBG_MODEL = "u2net"
+
 SOURCE_SUFFIXES = {".bmp", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"}
 RATINGS = {"unusable", "bad_perspective", "good"}
 PREFETCH_LOW_WATER = 2
@@ -392,7 +396,7 @@ class Workspace:
 
         with self.session_lock:
             if self._rembg_session is None:
-                self._rembg_session = new_session()
+                self._rembg_session = new_session(REMBG_MODEL)
             return remove(data, session=self._rembg_session)
 
     def sources(self) -> dict[str, Path]:
