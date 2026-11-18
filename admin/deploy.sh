@@ -52,6 +52,9 @@ while IFS= read -r -d '' relative; do
   install -D -m 0644 "$ROOT/$relative" "$snapshot/$relative"
 done < <(git -C "$ROOT" ls-files -z --cached --others --exclude-standard -- "${RUNTIME_PATHS[@]}")
 
+# Not part of the runtime; staged only so the server can run it after promotion.
+install -m 0644 "$ROOT/admin/smoke_check.py" "$snapshot/smoke_check.py"
+
 commit=$(git -C "$ROOT" rev-parse HEAD)
 dirty=0
 [[ -z $(git -C "$ROOT" status --porcelain) ]] || dirty=1
@@ -199,9 +202,19 @@ for _ in {1..30}; do
 done
 [[ $ready -eq 1 ]]
 (cd "$app" && sha256sum --quiet -c DEPLOYED_MANIFEST.sha256)
-curl --fail --silent --show-error "$public_url/" >/dev/null
-curl --fail --silent --show-error "$public_url/compare" >/dev/null
-[[ $(curl --silent --output /dev/null --write-out '%{http_code}' "$public_url/api/items") == 401 ]]
+main_pid=$(systemctl show -p MainPID --value "$service")
+restarts=$(systemctl show -p NRestarts --value "$service")
+"$app/.venv/bin/python" -I "$stage/smoke_check.py" "$public_url"
+sleep 5
+systemctl is-active --quiet "$service"
+if [[ $(systemctl show -p MainPID --value "$service") != "$main_pid" || \
+      $(systemctl show -p NRestarts --value "$service") != "$restarts" ]]; then
+  echo "The service restarted during the smoke checks; check journalctl -u $service" >&2
+  false
+fi
+memory=$(systemctl show -p MemoryCurrent --value "$service")
+swap=$(systemctl show -p MemorySwapCurrent --value "$service")
+echo "Service memory: $((memory / 1048576)) MiB RAM, $((swap / 1048576)) MiB swap"
 
 trap - ERR INT TERM HUP
 echo "Deployment verified: $stamp"

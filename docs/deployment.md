@@ -105,9 +105,19 @@ admin/deploy.sh --apply --allow-dirty
 
 The script runs the test suite, stages and checksum-verifies the runtime files,
 backs up the current deployment, publishes non-HTML assets before HTML, and
-checks the service and public authentication boundary. Backend deployments also
-back up SQLite and restart the service. Failed health checks restore the prior
-code; database backups are retained but never restored automatically.
+runs `admin/smoke_check.py` against the public site. The smoke checks load the
+pages and data endpoints, confirm the authentication boundary, and run one real
+guest background removal, which loads the model as the editor would. The
+service must then stay up without restarting, and the script prints its memory
+and swap use. Backend deployments also back up SQLite and restart the service.
+Failed checks restore the prior code; database backups are retained but never
+restored automatically.
+
+The smoke checks also work on their own from any machine:
+
+```sh
+.venv/bin/python admin/smoke_check.py https://shadows.qtng.dev
+```
 
 Dataset files are deliberately excluded; use `admin/release_dataset.py` for
 dataset synchronization and releases. Dependency changes are also refused so

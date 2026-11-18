@@ -4,17 +4,20 @@ import shutil
 import ssl
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
 import xml.etree.ElementTree as ET
 import zipfile
+from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
 from urllib.error import URLError
 from unittest.mock import patch
 
 import numpy as np
+import uvicorn
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -850,6 +853,41 @@ class HostedAppTest(unittest.TestCase):
         self.assertIsNotNone(alice.get("/api/session").json()["user"])
         self.assertEqual(self.store.revoke_sessions("Alice"), 1)
         self.assertIsNone(alice.get("/api/session").json()["user"])
+
+    @contextmanager
+    def live_server(self):
+        server = uvicorn.Server(
+            uvicorn.Config(self.app, host="127.0.0.1", port=0, log_level="critical")
+        )
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        while not server.started:
+            time.sleep(0.01)
+        port = server.servers[0].sockets[0].getsockname()[1]
+        try:
+            yield f"http://127.0.0.1:{port}"
+        finally:
+            server.should_exit = True
+            thread.join(timeout=5)
+
+    def test_smoke_check_exercises_a_live_deployment(self) -> None:
+        from admin import smoke_check
+
+        TestClient(self.app).get("/api/comparison/products")
+        fake_rembg = types.ModuleType("rembg")
+        fake_rembg.new_session = lambda model: object()
+        fake_rembg.remove = lambda data, session: data
+        with patch.dict(sys.modules, {"rembg": fake_rembg}), self.live_server() as url:
+            results = smoke_check.run(url)
+            self.assertIn("background removal", results[-1])
+            self.assertTrue(all(line.startswith("ok  ") for line in results))
+
+            def crash(data, session):
+                raise MemoryError("model does not fit")
+
+            fake_rembg.remove = crash
+            with self.assertRaisesRegex(smoke_check.SmokeError, "/api/public/rembg"):
+                smoke_check.run(url)
 
     def test_device_link_signs_in_the_same_account_once(self) -> None:
         laptop = self.login("Alice")
