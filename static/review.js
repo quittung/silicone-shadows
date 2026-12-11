@@ -44,6 +44,7 @@ let savedOutlineMode = false;
 let variantDialogMode = 'add';
 let variantBusy = false;
 let variantDialogTarget = '';
+let candidateStripSession = null;
 // Outline labels belong to this editor session, not the published dataset.
 const outlineNumbers = new Map();
 let outlineNumberItem = null;
@@ -763,13 +764,14 @@ async function showDraftOutline() {
   $('#use-saved-photo').hidden = !entry.reference_url;
   $('#use-saved-photo').dataset.url = entry.reference_url || '';
   $('#reset-catalog').hidden = entry.source !== 'alternative' || current.independent;
+  renderPhotoCandidates(session, entry);
   $('#threshold').value = state.alpha_threshold || 128;
   $('#threshold-value').textContent = $('#threshold').value;
   $('#threshold').disabled = savedOutlineMode || !images;
   $('[data-tool=remask]').disabled = savedOutlineMode || !images;
   $('#source-info').textContent = savedOutlineMode
     ? 'Editing saved outline. Paste or drop a photo to use the image tools.'
-    : entry.source === 'alternative' && images ? 'Alternative image active. Changes stay here until Save.'
+    : entry.source === 'alternative' && images ? `${entry.candidate ? 'Suggested photo' : 'Alternative image'} active. Changes stay here until Save.`
     : 'Paste or drop an image onto the canvas. Changes stay here until Save.';
   $('#view-hint').textContent = images ? 'Wheel zoom · middle drag pans' : 'Paste or drop an image to begin';
   $$('.rating button').forEach(button => { button.disabled = false; button.classList.toggle('active', button.dataset.rating === state.rating); });
@@ -806,14 +808,25 @@ async function loadItem(itemId, urlMode = 'replace', allowInvalidCertificate = f
       const query = allowInvalidCertificate ? '?allow_invalid_certificate=true' : '';
       const descriptor = await api(`/api/editor/items/${encodeURIComponent(itemId)}/open${query}`, {method:'POST'});
       if (generation !== loadGeneration) return;
-      editSession = new EditorSession(descriptor);
+      const session = new EditorSession(descriptor);
+      let suggestionError = null;
+      // Suggested photos only start products without saved or pending work.
+      const suggested = descriptor.photo_candidates && !descriptor.revision && !descriptor.pending_review;
+      if (suggested) {
+        $('#loading').textContent = 'Loading suggested photo…';
+        try { await adoptSuggestedPhotos(session); } catch (error) { suggestionError = error; }
+        if (generation !== loadGeneration) return;
+      }
+      editSession = session;
       current = {...listed, read_only:false, revision:descriptor.revision, metadata:descriptor.metadata || listed.metadata};
       if (outlineNumberItem !== itemId) { outlineNumberItem = itemId; outlineNumbers.clear(); nextOutlineNumber = 1; }
-      if (!descriptor.outlines.some(entry => entry.id === activeVariant)) activeVariant = descriptor.outlines[0].id;
+      if (!session.outlines.some(entry => entry.id === activeVariant)) activeVariant = session.outlines[0].id;
       metadataDirty = editsDirty = false;
       await showDraftOutline();
       if (hostedMode) startClaimHeartbeat(itemId);
       setStatus(hostedMode ? 'Claimed for up to 15 minutes · Changes stay in this browser until Save' : 'Changes stay in this browser until Save');
+      if (suggestionError) setStatus(`Suggested photo unavailable: ${suggestionError.message}`, true);
+      else if (suggested) setStatus(`Suggested photo loaded · ${$('#status').textContent}`);
       updateEditorUrl(urlMode, itemId);
     } catch (error) {
       editSession = null; showEmptyState('Could not open product', error.message);
@@ -823,7 +836,7 @@ async function loadItem(itemId, urlMode = 'replace', allowInvalidCertificate = f
   } finally { editorBusy = false; }
 }
 
-async function uploadAlternative(file, source = 'alternative', ask = true) {
+async function uploadAlternative(file, source = 'alternative', ask = true, candidate = null) {
   if (!current || !file || editorBusy || remaskBusy) return;
   if (current.read_only) { await rereview(); if (!editSession) return; }
   if (ask && (state?.rating || state?.main_length || editsDirty) &&
@@ -833,13 +846,60 @@ async function uploadAlternative(file, source = 'alternative', ask = true) {
   editorBusy = true; setEditorDisabled(true);
   $('#loading').textContent = 'Processing image…'; $('#loading').classList.add('visible');
   try {
-    const replacement = await session.replacement(file, source);
+    const replacement = await session.replacement(file, source, candidate);
     if (editSession !== session || activeVariant !== variant) return;
     Object.assign(session.outline(variant), replacement);
     await showDraftOutline(); metadataDirty = true;
     setStatus('Image ready · Unsaved changes');
   } catch (error) { setStatus(error.message, true); }
   finally { editorBusy = false; $('#loading').classList.remove('visible'); if (editSession === session) await showDraftOutline(); }
+}
+
+async function candidatePhoto(photo) {
+  const response = await fetch(photo.url);
+  if (!response.ok) throw await responseError(response);
+  return response.blob();
+}
+
+// Processes every suggested photo before changing the session, so failures leave it intact.
+async function adoptSuggestedPhotos(session) {
+  const plan = session.suggestionPlan(session.document.photo_candidates);
+  const replacements = new Map();
+  for (const photo of [...plan.variants, plan.general].filter(Boolean)) {
+    if (!replacements.has(photo.file)) {
+      replacements.set(photo.file, await session.replacement(await candidatePhoto(photo), 'alternative', photo.file));
+    }
+  }
+  session.adoptSuggestion(plan, replacements);
+}
+
+async function useSuggestedPhoto(photo) {
+  if (!editSession || editSession.outline(activeVariant).candidate === photo.file) return;
+  try { await uploadAlternative(await candidatePhoto(photo), 'alternative', true, photo.file); }
+  catch (error) { setStatus(error.message, true); }
+}
+
+function renderPhotoCandidates(session, entry) {
+  const picks = session.document.photo_candidates?.picks || [];
+  $('#photo-candidates').hidden = !picks.length;
+  // Rebuild only for a new product, so a clicked thumbnail keeps keyboard focus.
+  if (candidateStripSession !== session) {
+    candidateStripSession = session;
+    $('#photo-candidate-list').replaceChildren(...picks.map((pick, index) => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'photo-candidate'; button.dataset.file = pick.file;
+      button.setAttribute('aria-label', `Suggested photo ${index + 1}`);
+      button.title = `Use suggested photo ${index + 1}`;
+      const image = document.createElement('img');
+      image.src = pick.url; image.alt = ''; image.decoding = 'async';
+      button.append(image);
+      button.addEventListener('click', () => useSuggestedPhoto(pick));
+      return button;
+    }));
+  }
+  for (const button of $$('#photo-candidate-list button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.file === entry.candidate));
+  }
 }
 
 async function resetToCatalog() {

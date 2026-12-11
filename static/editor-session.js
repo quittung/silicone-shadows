@@ -98,7 +98,7 @@ class EditorSession {
     return entry.images;
   }
 
-  async replacement(file, source = 'alternative') {
+  async replacement(file, source = 'alternative', candidate = null) {
     const image = await EditorSession.blobImage(file);
     const form = new FormData(); form.append('image', file, file.name || 'image.png');
     const response = await fetch('/api/editor/process', {method:'POST', body:form});
@@ -109,7 +109,38 @@ class EditorSession {
     normalized.getContext('2d').drawImage(image, 0, 0, width, height);
     return {mode:'photo', source, width, height, images:{source:normalized, mask},
       state:{status:'pending',rating:null,alpha_threshold:128,main_length:null},
-      paint:null, strokes:[], shape_changed:false, reference_url:null};
+      paint:null, strokes:[], shape_changed:false, reference_url:null, candidate};
+  }
+
+  // Outlines for suggested photos: one per suggested size group, else pick 1 for all sizes.
+  suggestionPlan(candidates) {
+    const known = this.collection().sizes, assigned = new Set(), variants = [];
+    for (const entry of candidates.outlines || []) {
+      const sizes = entry.sizes.filter(size => known.includes(size) && !assigned.has(size));
+      const skipped = entry.sizes.filter(size => !sizes.includes(size));
+      if (skipped.length) console.warn(`Ignoring suggested outline sizes that are unknown or repeated: ${skipped.join(', ')}`);
+      sizes.forEach(size => assigned.add(size));
+      if (sizes.length) variants.push({...entry, sizes});
+    }
+    const complete = known.every(size => assigned.has(size));
+    if (variants.length === 1 && complete) return {general: variants[0], variants: []};
+    // Sizes without a suggested outline keep a general fallback.
+    return {general: variants.length && complete ? null : candidates.picks[0], variants};
+  }
+
+  // Applies a plan once every photo is processed; replacements maps file names to photos.
+  adoptSuggestion(plan, replacements, newId = () => `v-${crypto.randomUUID()}`) {
+    const assignments = plan.variants.map(entry => {
+      const id = newId();
+      this.changeVariant({action:'add', id, sizes:entry.sizes});
+      return [id, entry.file];
+    });
+    if (plan.general) assignments.push(['', plan.general.file]);
+    else this.changeVariant({action:'remove', id:''});
+    for (const [id, file] of assignments) {
+      const photo = replacements.get(file);
+      Object.assign(this.outline(id), {...photo, state:structuredClone(photo.state), strokes:[]});
+    }
   }
 
   async body() {

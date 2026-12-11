@@ -22,4 +22,49 @@ assert.equal(session.outline('medium').state.rating,'unusable');
 assert.throws(() => session.changeVariant({action:'remove',id:'medium'}), /at least one/);
 // States are independent copies of the baseline; local operations never use fetch.
 assert.equal(session.document.outlines[0].state.rating,'good');
+
+// Suggested photos: one outline per size group, unknown sizes skipped, a fallback for the rest.
+const fresh = () => new EditorSession({sizes:['Small','Medium','Large'], outlines:[
+  {id:'', sizes:[], mode:'photo', source:'catalog', state:{}},
+]});
+const picks = [{file:'pick-1.jpg', url:'/1'}, {file:'pick-2.jpg', url:'/2'}];
+const photo = file => ({mode:'photo', source:'alternative', candidate:file, state:{rating:null}, strokes:[]});
+const photos = new Map(['pick-1.jpg', 'pick-2.jpg', 'image-1.jpg'].map(file => [file, photo(file)]));
+let ids = 0;
+const newId = () => `v-${++ids}`;
+const warnings = [];
+const warn = console.warn;
+console.warn = message => warnings.push(message);
+try {
+  let suggestion = fresh();
+  assert.deepEqual(suggestion.suggestionPlan({picks}), {general:picks[0], variants:[]});
+  suggestion.adoptSuggestion(suggestion.suggestionPlan({picks}), photos, newId);
+  assert.equal(suggestion.outline('').candidate, 'pick-1.jpg');
+  assert.equal(suggestion.outline('').source, 'alternative');
+
+  suggestion = fresh();
+  const outlines = [
+    {sizes:['Small', 'Huge'], file:'pick-2.jpg'},
+    {sizes:['Medium', 'Large', 'Small'], file:'image-1.jpg'},
+  ];
+  const plan = suggestion.suggestionPlan({picks, outlines});
+  assert.equal(plan.general, null);
+  assert.deepEqual(plan.variants.map(entry => entry.sizes), [['Small'], ['Medium', 'Large']]);
+  assert.equal(warnings.length, 2);
+  suggestion.adoptSuggestion(plan, photos, newId);
+  assert.equal(suggestion.collection().general, false);
+  assert.deepEqual(suggestion.outlines.map(entry => [entry.id, entry.sizes, entry.candidate]),
+    [['v-1', ['Small'], 'pick-2.jpg'], ['v-2', ['Medium', 'Large'], 'image-1.jpg']]);
+  // Shared files still give every outline its own editing state.
+  assert.notEqual(suggestion.outline('v-1').state, photos.get('pick-2.jpg').state);
+
+  suggestion = fresh();
+  suggestion.adoptSuggestion(suggestion.suggestionPlan({picks, outlines:[{sizes:['Large'], file:'pick-2.jpg'}]}), photos, newId);
+  assert.deepEqual(suggestion.outlines.map(entry => [entry.id, entry.candidate]), [['', 'pick-1.jpg'], ['v-3', 'pick-2.jpg']]);
+
+  suggestion = fresh();
+  const whole = suggestion.suggestionPlan({picks, outlines:[{sizes:['Small', 'Medium', 'Large'], file:'pick-2.jpg'}]});
+  assert.equal(whole.general.file, 'pick-2.jpg');
+  assert.deepEqual(whole.variants, []);
+} finally { console.warn = warn; }
 console.log('Editor session invariants passed.');

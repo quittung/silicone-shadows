@@ -118,6 +118,17 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .range output { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .button-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .45rem; }
 #source-buttons { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
+#photo-candidates { margin-top: .55rem; }
+#photo-candidates[hidden] { display: none; }
+#photo-candidate-list {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(3.2rem, 1fr));
+  gap: .45rem; margin-top: .3rem;
+}
+.photo-candidate { aspect-ratio: 1; padding: 0; overflow: hidden; background: #ecece8; }
+.photo-candidate img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.photo-candidate[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.photo-candidate:hover:not(:disabled) { background: #ecece8; }
+.photo-candidate:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #scaling-notice {
   margin: 0 0 .85rem; padding: .6rem .65rem;
   border: 1px solid var(--warning); border-radius: 7px; background: rgb(251 191 36 / 7%);
