@@ -1,0 +1,24 @@
+{
+  "schema_version": 2,
+  "catalog_id": 4823,
+  "quality": "unusable",
+  "source": "catalog",
+  "variants": {
+    "v-a230ba00-aa0f-4fff-8339-3f9a97b8b13a": {
+      "sizes": [
+        "Medium"
+      ],
+      "quality": "unusable",
+      "source": "alternative",
+      "file": "variants/v-a230ba00-aa0f-4fff-8339-3f9a97b8b13a.svg"
+    },
+    "v-59774ab5-e56d-43a4-b767-d018d6ad05dc": {
+      "sizes": [
+        "Large"
+      ],
+      "quality": "unusable",
+      "source": "alternative",
+      "file": "variants/v-59774ab5-e56d-43a4-b767-d018d6ad05dc.svg"
+    }
+  }
+}

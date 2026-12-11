@@ -1,0 +1,56 @@
+{
+  "schema_version": 2,
+  "catalog_id": 58,
+  "quality": "unusable",
+  "source": "catalog",
+  "variants": {
+    "v-c8a9dc37-3a5b-430b-bbb8-b4f4d4982c7f": {
+      "sizes": [
+        "Small"
+      ],
+      "quality": "good",
+      "source": "alternative",
+      "file": "variants/v-c8a9dc37-3a5b-430b-bbb8-b4f4d4982c7f.svg"
+    },
+    "v-4bb67a8b-8575-47b6-a520-0af0946fa2fb": {
+      "sizes": [
+        "Medium"
+      ],
+      "quality": "good",
+      "source": "alternative",
+      "file": "variants/v-4bb67a8b-8575-47b6-a520-0af0946fa2fb.svg"
+    },
+    "v-ea71112c-9fea-4d10-b76e-ef6dc2219004": {
+      "sizes": [
+        "Large"
+      ],
+      "quality": "good",
+      "source": "alternative",
+      "file": "variants/v-ea71112c-9fea-4d10-b76e-ef6dc2219004.svg"
+    },
+    "v-efe1f099-1d7e-450d-952e-7d43dd0ee828": {
+      "sizes": [
+        "XL"
+      ],
+      "quality": "good",
+      "source": "alternative",
+      "file": "variants/v-efe1f099-1d7e-450d-952e-7d43dd0ee828.svg"
+    },
+    "v-3084167a-272c-4ff7-9802-cd4b28cb5b70": {
+      "sizes": [
+        "XXL"
+      ],
+      "quality": "good",
+      "source": "alternative",
+      "file": "variants/v-3084167a-272c-4ff7-9802-cd4b28cb5b70.svg"
+    },
+    "v-9d0e252c-b018-4550-b6c8-dfd9ff2f4912": {
+      "sizes": [
+        "3XL"
+      ],
+      "quality": "good",
+      "source": "alternative",
+      "file": "variants/v-9d0e252c-b018-4550-b6c8-dfd9ff2f4912.svg"
+    }
+  }
+}
