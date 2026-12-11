@@ -1,7 +1,7 @@
 {
-  "catalog_version": 241,
-  "catalog_url": "https://fantasytoybox.net/data/products_v241.json",
-  "measured_products": 1299,
+  "catalog_version": 244,
+  "catalog_url": "https://fantasytoybox.net/data/products_v244.json",
+  "measured_products": 1310,
   "releases": [
     {
       "tagName": "v0.1.0",
@@ -207,10 +207,10 @@
       "quality": {
         "unusable": 10,
         "bad_perspective": 78,
-        "good": 787
+        "good": 783
       },
       "types": {
-        "Dildo": 833,
+        "Dildo": 829,
         "Penetrable": 19,
         "Paw": 3,
         "Plug": 8,
@@ -224,11 +224,11 @@
       "publishedAt": "2026-09-03T21:17:57Z",
       "quality": {
         "unusable": 19,
-        "good": 858,
+        "good": 854,
         "bad_perspective": 115
       },
       "types": {
-        "Dildo": 946,
+        "Dildo": 942,
         "Penetrable": 23,
         "Paw": 3,
         "Plug": 8,
@@ -242,11 +242,11 @@
       "publishedAt": "2026-09-23T22:08:54Z",
       "quality": {
         "unusable": 19,
-        "good": 874,
+        "good": 870,
         "bad_perspective": 118
       },
       "types": {
-        "Dildo": 965,
+        "Dildo": 961,
         "Penetrable": 23,
         "Paw": 3,
         "Plug": 8,
@@ -260,11 +260,11 @@
       "publishedAt": "2026-09-23T22:09:17Z",
       "quality": {
         "unusable": 19,
-        "good": 905,
+        "good": 901,
         "bad_perspective": 119
       },
       "types": {
-        "Dildo": 967,
+        "Dildo": 963,
         "Penetrable": 41,
         "Wereable": 5,
         "OviAndEgg": 13,
@@ -278,11 +278,11 @@
       "publishedAt": "2026-09-28T10:48:31Z",
       "quality": {
         "unusable": 18,
-        "good": 945,
+        "good": 941,
         "bad_perspective": 109
       },
       "types": {
-        "Dildo": 967,
+        "Dildo": 963,
         "Penetrable": 66,
         "Wereable": 5,
         "Other": 7,
@@ -296,11 +296,11 @@
       "publishedAt": "2026-10-09T22:25:42Z",
       "quality": {
         "unusable": 26,
-        "good": 969,
+        "good": 965,
         "bad_perspective": 109
       },
       "types": {
-        "Dildo": 989,
+        "Dildo": 985,
         "Penetrable": 73,
         "Wereable": 5,
         "Other": 7,
@@ -314,11 +314,11 @@
       "publishedAt": "2026-10-11T15:48:18Z",
       "quality": {
         "unusable": 32,
-        "good": 1066,
+        "good": 1062,
         "bad_perspective": 116
       },
       "types": {
-        "Dildo": 989,
+        "Dildo": 985,
         "Penetrable": 123,
         "Wereable": 10,
         "Other": 11,
@@ -326,6 +326,25 @@
         "Plug": 44,
         "Grinder": 7,
         "Paw": 3
+      }
+    },
+    {
+      "tagName": "v20",
+      "publishedAt": "2026-12-11T21:48:08Z",
+      "quality": {
+        "unusable": 43,
+        "good": 1129,
+        "bad_perspective": 138
+      },
+      "types": {
+        "Dildo": 995,
+        "Penetrable": 166,
+        "Plug": 60,
+        "Wereable": 20,
+        "Other": 14,
+        "OviAndEgg": 36,
+        "Grinder": 14,
+        "Paw": 5
       }
     }
   ]
