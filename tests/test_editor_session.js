@@ -23,6 +23,22 @@ assert.throws(() => session.changeVariant({action:'remove',id:'medium'}), /at le
 // States are independent copies of the baseline; local operations never use fetch.
 assert.equal(session.document.outlines[0].state.rating,'good');
 
+// Missing steps cover every outline and use the active outline's uncaptured state.
+const line = {start:[1,8], end:[1,2]};
+const draft = new EditorSession({sizes:['Small','Medium'], outlines:[
+  {id:'', sizes:[], mode:'photo', state:{rating:'good', main_length:line}},
+  {id:'small', sizes:['Small'], mode:'photo', state:{}},
+  {id:'medium', sizes:['Medium'], mode:'blank', state:{rating:'good'}},
+]});
+assert.deepEqual(draft.incompleteOutlines(), [
+  {id:'small', missing:['length', 'rating']}, {id:'medium', missing:['image', 'length']},
+]);
+assert.deepEqual(draft.incompleteOutlines('small', {rating:'bad_perspective', main_length:line}).map(entry => entry.id), ['medium']);
+// Unusable outlines need neither an image nor a length.
+draft.outline('medium').state.rating = 'unusable';
+draft.outline('small').state.rating = 'unusable';
+assert.deepEqual(draft.incompleteOutlines(), []);
+
 // Suggested photos: one outline per size group, unknown sizes skipped, a fallback for the rest.
 const fresh = () => new EditorSession({sizes:['Small','Medium','Large'], outlines:[
   {id:'', sizes:[], mode:'photo', source:'catalog', state:{}},

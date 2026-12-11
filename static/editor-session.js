@@ -143,13 +143,29 @@ class EditorSession {
     }
   }
 
+  // Steps still needed before an outline can be submitted, in working order.
+  static missingSteps({mode, state}) {
+    const usable = state.rating !== 'unusable';
+    return [
+      usable && mode === 'blank' && 'image',
+      usable && !state.main_length && 'length',
+      !state.rating && 'rating',
+    ].filter(Boolean);
+  }
+
+  // The active outline's live state is only captured when switching or saving.
+  incompleteOutlines(activeId, activeState) {
+    return this.outlines.map(({id, mode, state}) => ({
+      id, missing: EditorSession.missingSteps({mode, state: id === activeId && activeState || state}),
+    })).filter(entry => entry.missing.length);
+  }
+
   async body() {
+    if (this.incompleteOutlines().length) throw new Error('Complete every outline first.');
     const form = new FormData();
     const outlines = [];
     for (const entry of this.outlines) {
       const {id, original_id, sizes, state, mode, shape_changed, source} = entry;
-      if (!state.rating) throw new Error(`Choose an image quality for ${outlineLabel(id)}.`);
-      if (state.rating !== 'unusable' && !state.main_length) throw new Error(`Add a usable-length line for ${outlineLabel(id)}.`);
       outlines.push({id, original_id, sizes, state, mode, shape_changed, source});
       if (mode === 'photo' || (mode === 'svg' && shape_changed)) {
         const images = await this.images(id);

@@ -188,6 +188,8 @@ returns a fingerprinted baseline, outline geometry, metadata and asset URLs.
 Published SVGs become editable pixels in the browser without uploading a mask.
 Painting, ratings, length lines, variant assignments and metadata changes do
 not write server draft state. Moving away or Cancel discards the working copy.
+`EditorSession.missingSteps` defines what an outline still needs before Save. The
+checklist above Save, the Variants panel and the Save and Download checks all use it.
 
 `/api/editor/process` returns a transient background-removal result. The client
 keeps both source and mask and adopts them only after processing succeeds.

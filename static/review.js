@@ -44,6 +44,10 @@ let savedOutlineMode = false;
 let variantDialogMode = 'add';
 let variantBusy = false;
 let variantDialogTarget = '';
+let submitBlockedSession = null;
+const VARIANTS_OPEN_KEY = 'silicone-shadows-variants-open';
+let variantsOpen = false;
+try { variantsOpen = localStorage.getItem(VARIANTS_OPEN_KEY) === '1'; } catch (_) {}
 let candidateStripSession = null;
 // Outline labels belong to this editor session, not the published dataset.
 const outlineNumbers = new Map();
@@ -69,79 +73,103 @@ function outlineIconButton(label, path) {
   return button;
 }
 
+function editorBlocked() {
+  return variantBusy || editorBusy || remaskBusy;
+}
+
+function updateVariantsDock() {
+  const panel = $('#variants-panel');
+  const hidden = !current || !variantsOpen;
+  $('#variant-controls').hidden = !current;
+  $('#variants-toggle').setAttribute('aria-expanded', String(!hidden));
+  $('#variants-toggle').classList.toggle('active', !hidden);
+  if (panel.hidden === hidden) return;
+  panel.hidden = hidden;
+  resizeCanvas();
+}
+
+function setVariantsOpen(open) {
+  variantsOpen = open;
+  try { localStorage.setItem(VARIANTS_OPEN_KEY, open ? '1' : '0'); } catch (_) {}
+  updateVariantsDock();
+}
+
+function variantRow(entry) {
+  const name = outlineLabel(entry.id);
+  const row = document.createElement('div'); row.className = 'variant-row';
+  const active = entry.id === activeVariant;
+  row.classList.toggle('active', active);
+  const select = document.createElement('button');
+  select.className = 'variant-select';
+  select.dataset.focusKey = `select:${entry.id}`;
+  select.setAttribute('aria-pressed', String(active));
+  const title = document.createElement('strong'); title.textContent = name;
+  const sizes = document.createElement('span');
+  sizes.textContent = entry.id === '' ? 'All sizes without a specific outline' : entry.sizes.join(', ');
+  const progress = document.createElement('span');
+  progress.className = 'variant-progress'; progress.dataset.outline = entry.id;
+  select.append(title, sizes, progress);
+  select.addEventListener('click', () => { if (entry.id !== activeVariant) switchVariant(entry.id); });
+  row.append(select);
+  if (current?.read_only) return row;
+  const change = outlineIconButton(`Change sizes for ${name}`,
+    'M4 20h4L19 9l-4-4L4 16z M13 7l4 4');
+  change.dataset.focusKey = `change:${entry.id}`;
+  change.disabled = !variantCollection.sizes.length;
+  change.addEventListener('click', () => openVariantDialog('assign', entry.id));
+  const remove = outlineIconButton(`Delete ${name}`,
+    'M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7');
+  remove.classList.add('variant-delete');
+  remove.disabled = variantCollection.outlines.length <= 1;
+  if (remove.disabled) remove.title = 'Keep at least one outline';
+  remove.addEventListener('click', () => {
+    if (!editorBlocked() && confirm(`Remove ${name} and its editing work?`)) {
+      mutateVariant({action:'remove', id:entry.id});
+    }
+  });
+  const actions = document.createElement('div'); actions.className = 'variant-row-actions';
+  actions.append(change, remove);
+  row.append(actions);
+  return row;
+}
+
 function renderVariantControls() {
-  const controls = $('#variant-controls');
-  controls.hidden = !current;
+  updateVariantsDock();
   $('#variant-add').hidden = !!current?.read_only;
-  $('#variant-add').disabled = variantBusy || editorBusy || remaskBusy || !variantCollection.sizes.length;
+  $('#variant-add').disabled = !variantCollection.sizes.length;
   const list = $('#variant-list');
-  list.replaceChildren();
-  for (const entry of variantCollection.outlines) {
-    const row = document.createElement('section'); row.className = 'variant-row';
-    const heading = document.createElement('div'); heading.className = 'variant-row-heading';
-    const name = outlineLabel(entry.id);
-    const radio = document.createElement('input');
-    radio.type = 'radio'; radio.name = 'outline-selection';
-    radio.className = 'variant-radio';
-    radio.id = `outline-selection-${outlineNumbers.get(entry.id)}`;
-    radio.checked = entry.id === activeVariant;
-    radio.disabled = variantBusy || editorBusy || remaskBusy;
-    radio.setAttribute('aria-label', name);
-    radio.addEventListener('change', () => switchVariant(entry.id));
-    const title = document.createElement('h3');
-    title.textContent = name;
-    heading.append(title);
-    if (!current?.read_only) {
-      const remove = outlineIconButton(`Delete ${outlineLabel(entry.id)}`,
-        'M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7');
-      remove.classList.add('variant-delete');
-      remove.disabled = variantBusy || editorBusy || remaskBusy || variantCollection.outlines.length <= 1;
-      if (variantCollection.outlines.length <= 1) remove.title = 'Keep at least one outline';
-      remove.addEventListener('click', () => {
-        if (confirm(`Remove ${outlineLabel(entry.id)} and its editing work?`)) {
-          $('#variants-panel').close();
-          mutateVariant({action:'remove', id:entry.id});
-        }
-      });
-      heading.append(remove);
-    }
-    const sizes = document.createElement('p');
-    sizes.append(document.createTextNode(`Sizes: ${entry.id === '' ? 'All sizes without a specific outline' : entry.sizes.join(', ')}`));
-    if (!current?.read_only) {
-      const change = document.createElement('button'); change.textContent = 'Change';
-      change.className = 'variant-change';
-      change.setAttribute('aria-label', `Change sizes for ${outlineLabel(entry.id)}`);
-      change.disabled = variantBusy || editorBusy || remaskBusy || !variantCollection.sizes.length;
-      change.addEventListener('click', () => openVariantDialog('assign', entry.id));
-      sizes.append(document.createTextNode(' '), change);
-    }
-    row.append(radio, heading, sizes);
-    list.append(row);
-  }
+  // Rows are rebuilt, so hand keyboard focus to the matching new control.
+  const focusKey = list.contains(document.activeElement) && document.activeElement.dataset.focusKey;
+  list.replaceChildren(...variantCollection.outlines.map(variantRow));
+  if (focusKey) [...list.querySelectorAll('button')].find(button => button.dataset.focusKey === focusKey)?.focus();
+  renderSizeCoverage();
+  renderScalingNotice();
+  renderSubmitChecklist();
+}
+
+function renderSizeCoverage() {
   const coverage = $('#variant-coverage');
   coverage.replaceChildren();
   coverage.hidden = !variantCollection.sizes.length;
-  const table = document.createElement('table'); table.setAttribute('aria-label', 'Size coverage');
-  const headers = document.createElement('tr');
-  const values = document.createElement('tr');
-  const suggestions = document.createElement('tr');
+  if (coverage.hidden) return;
   const groups = suggestedSizeGroups();
   const wrongValues = wrongValueLabels(current);
   const groupsByOutline = new Map();
-  if (groups.size) {
-    headers.append(document.createElement('td'));
-    for (const [row, text] of [[values, 'Outline'], [suggestions, 'Suggested']]) {
-      const header = document.createElement('th'); header.scope = 'row'; header.textContent = text;
-      row.append(header);
-    }
+  const table = document.createElement('table'); table.setAttribute('aria-label', 'Size coverage');
+  const headers = table.createTHead().insertRow();
+  for (const text of ['Size', 'Outline', ...(groups.size ? ['Suggested'] : [])]) {
+    const header = document.createElement('th'); header.scope = 'col'; header.textContent = text;
+    headers.append(header);
   }
+  const body = table.createTBody();
   const fallback = variantCollection.outlines.find(entry => entry.id === '');
   let hasFallback = false;
   let hasMissing = false;
   for (const size of variantCollection.sizes) {
     const specific = variantCollection.outlines.find(entry => entry.id !== '' && entry.sizes.includes(size));
     const outline = specific || fallback;
-    const label = document.createElement('th'); label.scope = 'col';
+    const row = body.insertRow();
+    const label = document.createElement('th'); label.scope = 'row';
     label.textContent = variantCollection.size_labels?.[size] || size;
     label.title = size;
     const value = document.createElement('td');
@@ -151,7 +179,7 @@ function renderVariantControls() {
     if (!outline) value.className = 'variant-uncovered';
     hasFallback ||= !!outline && !specific;
     hasMissing ||= !outline;
-    headers.append(label); values.append(value);
+    row.append(label, value);
     if (groups.size) {
       const group = groups.get(size) ?? null;
       // A shared-name size key carries several short labels, e.g. "S/M".
@@ -163,17 +191,14 @@ function renderVariantControls() {
         : wrongValue ? `${size}: Catalog measurements look wrong, so this size is left out`
         : `${size}: Not enough measurements to compare`;
       suggestion.setAttribute('aria-label', suggestion.title);
-      suggestions.append(suggestion);
+      row.append(suggestion);
       if (outline && group !== null) {
         if (!groupsByOutline.has(outline.id)) groupsByOutline.set(outline.id, new Set());
         groupsByOutline.get(outline.id).add(group);
       }
     }
   }
-  const head = document.createElement('thead'); head.append(headers);
-  const body = document.createElement('tbody'); body.append(values);
-  if (groups.size) body.append(suggestions);
-  table.append(head, body); coverage.append(table);
+  coverage.append(table);
   const legend = [hasFallback ? '* Fallback' : '', hasMissing ? '— No outline' : '',
     groups.size ? 'Same letter: similar proportions' : '',
     groups.size && wrongValues.size ? '? Catalog value looks wrong' : ''].filter(Boolean);
@@ -189,7 +214,70 @@ function renderVariantControls() {
     warning.textContent = `${outlineLabel(id)} covers groups ${new Intl.ListFormat('en').format(letters)}`;
     coverage.append(warning);
   }
-  renderScalingNotice();
+}
+
+const SUBMIT_STEPS = {
+  image: {label: 'image', target: '#search-images'},
+  length: {label: 'usable length', target: '[data-tool="length"]'},
+  rating: {label: 'rating', target: '.rating button'},
+};
+
+function describeMissingSteps(missing) {
+  return new Intl.ListFormat('en').format(missing.map(step => SUBMIT_STEPS[step].label));
+}
+
+function incompleteOutlines() {
+  return editSession && !current?.read_only ? editSession.incompleteOutlines(activeVariant, state) : [];
+}
+
+// Lists what each outline still needs, next to Submit and in the variants panel.
+function renderSubmitChecklist() {
+  const incomplete = incompleteOutlines();
+  const action = hostedMode ? 'submit' : 'save';
+  if (!incomplete.length) submitBlockedSession = null;
+  const blocked = !!incomplete.length && submitBlockedSession === editSession;
+  $('#submit-checklist').hidden = !incomplete.length;
+  $('#submit-checklist').classList.toggle('blocked', blocked);
+  $('#submit-checklist-title').textContent = blocked ? `Can't ${action} yet. Still missing:` : `Needed to ${action}:`;
+  $('#submit-checklist-items').replaceChildren(...incomplete.map(({id, missing}) => {
+    const item = document.createElement('li');
+    const button = document.createElement('button'); button.type = 'button';
+    const steps = describeMissingSteps(missing);
+    button.textContent = editSession.outlines.length > 1
+      ? `${outlineLabel(id)}: ${steps}` : `${steps[0].toUpperCase()}${steps.slice(1)}`;
+    button.addEventListener('click', () => goToStep(id, missing[0]));
+    item.append(button);
+    return item;
+  }));
+  const missingById = new Map(incomplete.map(entry => [entry.id, entry.missing]));
+  for (const progress of $$('.variant-progress')) {
+    const missing = missingById.get(progress.dataset.outline);
+    progress.hidden = !editSession || !!current?.read_only;
+    progress.classList.toggle('complete', !missing);
+    progress.textContent = missing ? `Needs ${describeMissingSteps(missing)}` : 'Complete';
+  }
+}
+
+async function goToStep(id, step) {
+  if (id !== activeVariant) await switchVariant(id);
+  if (id !== activeVariant) return;
+  if (step === 'length') setTool('length');
+  const target = $(SUBMIT_STEPS[step].target);
+  const section = target.closest('fieldset');
+  section.scrollIntoView({block: 'center'});
+  target.focus({preventScroll: true});
+  section.classList.remove('attention');
+  void section.offsetWidth; // Restart the highlight on repeated clicks.
+  section.classList.add('attention');
+}
+
+// Returns true, and points at the checklist, when an outline still needs work.
+function reportIncomplete(outcome) {
+  if (!incompleteOutlines().length) return false;
+  submitBlockedSession = editSession;
+  renderSubmitChecklist();
+  setStatus(`${outcome} · Complete the steps listed above`, true);
+  return true;
 }
 
 // Matches the server's size keys: full labels, falling back to short labels.
@@ -279,22 +367,20 @@ function captureCurrentOutline() {
 }
 
 async function switchVariant(id) {
-  if (variantBusy || editorBusy || remaskBusy) return;
+  if (editorBlocked()) return;
   variantBusy = true;
   try {
     if (editSession) {
       captureCurrentOutline(); activeVariant = id;
       await showDraftOutline(); updateEditorUrl();
+      if (current.read_only) showEditingStopped();
     } else { activeVariant = id; await loadItem(current.id); }
   } catch (error) { setStatus(error.message, true); }
-  finally {
-    variantBusy = false; renderVariantControls();
-    if ($('#variants-panel').open) $('#variant-list input:checked')?.focus();
-  }
+  finally { variantBusy = false; renderVariantControls(); }
 }
 
 async function mutateVariant(change, selectId) {
-  if (variantBusy || editorBusy || remaskBusy || !editSession) return;
+  if (editorBlocked() || !editSession) return;
   variantBusy = true; $('#variant-confirm').disabled = true;
   try {
     captureCurrentOutline(); editSession.changeVariant(change);
@@ -313,9 +399,9 @@ async function mutateVariant(change, selectId) {
 }
 
 function openVariantDialog(mode, target = activeVariant) {
+  if (editorBlocked()) return;
   variantDialogTarget = target;
   variantDialogMode = mode;
-  $('#variants-panel').close();
   $('#variant-dialog-title').textContent = mode === 'add' ? 'Add outline' : `Change sizes · ${outlineLabel(target)}`;
   $('#variant-confirm').textContent = mode === 'add' ? 'Add outline' : 'Apply';
   $('#variant-error').textContent = '';
@@ -347,19 +433,16 @@ function openVariantDialog(mode, target = activeVariant) {
   $('#variant-dialog').showModal();
 }
 
-$('#variants-open').addEventListener('click', () => {
-  renderVariantControls();
-  $('#variants-panel').showModal();
+$('#variants-toggle').addEventListener('click', () => setVariantsOpen(!variantsOpen));
+$('#variants-close').addEventListener('click', () => {
+  setVariantsOpen(false);
+  $('#variants-toggle').focus();
 });
-$('#variants-close').addEventListener('click', () => $('#variants-panel').close());
 $('#variant-add').addEventListener('click', () => openVariantDialog('add'));
 $('#variant-scope').addEventListener('change', () => {
   $('#variant-sizes').hidden = $('#variant-general').checked;
 });
-$('#variant-cancel').addEventListener('click', () => {
-  $('#variant-dialog').close();
-  $('#variants-panel').showModal();
-});
+$('#variant-cancel').addEventListener('click', () => $('#variant-dialog').close());
 $('#variant-form').addEventListener('submit', event => {
   event.preventDefault();
   const sizes = [...$('#variant-sizes').querySelectorAll('input:checked')].map(input => input.value);
@@ -367,7 +450,6 @@ $('#variant-form').addEventListener('submit', event => {
   if ($('#variant-general').checked) {
     if (variantDialogMode === 'assign' && target === '') {
       $('#variant-dialog').close();
-      $('#variants-panel').showModal();
       return;
     }
     return mutateVariant({action:'general', move_from:variantDialogMode === 'assign' ? target : null}, '');
@@ -559,17 +641,23 @@ function startClaimHeartbeat(itemId) {
       clearInterval(claimHeartbeat);
       captureCurrentOutline();
       current.read_only = true;
-      setEditorDisabled(true);
-      setSidebarMode('read-only');
-      $('#read-only-summary').textContent = 'Editing stopped';
       $('#read-only-info').textContent = `${error.message} Your working copy is still in this browser.`;
-      $('#rereview').textContent = 'Resume editing';
-      $('#rereview').hidden = false;
-      $('#edit-metadata').hidden = true;
+      showEditingStopped();
+      renderVariantControls();
       setStatus(error.message, true);
-      render();
     }
   }, 60_000);
+}
+
+// The claim expired, but the working copy stays viewable until it is resumed.
+function showEditingStopped() {
+  setEditorDisabled(true);
+  setSidebarMode('read-only');
+  $('#read-only-summary').textContent = 'Editing stopped';
+  $('#rereview').textContent = 'Resume editing';
+  $('#rereview').hidden = false;
+  $('#edit-metadata').hidden = true;
+  render();
 }
 
 async function releaseCurrentClaim() {
@@ -602,7 +690,8 @@ function showEmptyState(title, message) {
   rembgImage = null;
   state = null;
   current = null;
-  $('#variant-controls').hidden = true;
+  updateVariantsDock();
+  renderSubmitChecklist();
   $('#variant-blank').hidden = true;
   $('#scaling-notice').hidden = true;
   $('#published-state').classList.remove('visible');
@@ -642,7 +731,7 @@ function setEditorDisabled(disabled) {
 }
 
 function setSidebarMode(mode) {
-  $('#edit-panel').hidden = mode !== 'edit';
+  $('#edit-panel').hidden = $('#export-actions').hidden = mode !== 'edit';
   $('#read-only-panel').hidden = mode !== 'read-only';
 }
 
@@ -705,7 +794,7 @@ async function showPublishedItem(item) {
 }
 
 async function applyFilters(urlMode = 'push', preferredItemId, requirePreferred = false) {
-  if (editorBusy || remaskBusy || variantBusy) return;
+  if (editorBlocked()) return;
   rebuildNavigation();
   const visible = visibleItems();
   refreshProgressText();
@@ -978,11 +1067,15 @@ function resizeCanvas() {
   const ratio = window.devicePixelRatio || 1;
   const width = Math.max(1, Math.round(wrap.clientWidth * ratio));
   const height = Math.max(1, Math.round(wrap.clientHeight * ratio));
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width;
-    canvas.height = height;
-    render();
-  }
+  if (canvas.width === width && canvas.height === height) return;
+  const fitted = view.zoom === view.fit;
+  // Keep a zoomed view centered on the same spot.
+  view.x += (width - canvas.width) / ratio / 2;
+  view.y += (height - canvas.height) / ratio / 2;
+  canvas.width = width;
+  canvas.height = height;
+  if (fitted && sourceImage) fitView();
+  else render();
 }
 
 function recomputeMask() {
@@ -1266,6 +1359,7 @@ function markDirty(paint = false) {
   if (paint) editsDirty = true;
 
   setStatus('Unsaved changes');
+  renderSubmitChecklist();
   refreshProgressText();
 }
 
@@ -1351,7 +1445,7 @@ function save() {
 
 async function navigate(direction) {
   if (!current) return;
-  if (editorBusy || remaskBusy || variantBusy) return;
+  if (editorBlocked()) return;
   const visible = visibleItems();
   if (!visible.length) return;
   let index = visible.findIndex(item => item.id === current.id);
@@ -1361,13 +1455,10 @@ async function navigate(direction) {
 }
 
 async function saveAndNext() {
-  if (editorBusy || remaskBusy || variantBusy) return;
+  if (editorBlocked()) return;
   const revising = current?.revision;
   const itemId = current?.id;
-  if (!state?.rating) return setStatus('Choose a rating first', true);
-  if (state.rating !== 'unusable' && !state.main_length) {
-    return setStatus('Usable items require a base-to-tip line', true);
-  }
+  if (!editSession || reportIncomplete(hostedMode ? 'Not submitted' : 'Not saved')) return;
   const scalingWarning = state.rating !== 'unusable' && currentScalingWarning();
   if (scalingWarning && !confirm(
     `${scalingWarning.label}\n${describeScalingStep(scalingWarning)}.\n\n` +
@@ -1398,7 +1489,7 @@ async function saveAndNext() {
 }
 
 async function downloadCurrent() {
-  if (!editSession || editorBusy || remaskBusy) return;
+  if (!editSession || editorBusy || remaskBusy || reportIncomplete('Not downloaded')) return;
   captureCurrentOutline(); const itemId = current.id;
   editorBusy = true; $('#download-current').disabled = true;
   try {
@@ -1729,7 +1820,7 @@ window.beforeCatalogUpdate = async () => {
 };
 
 window.addEventListener('keydown', event => {
-  if ($('#variant-dialog').open || $('#variants-panel').open) return;
+  if ($('#variant-dialog').open) return;
   const toolShortcut = {a: 'add', e: 'erase', r: 'remask', w: 'length'}[event.key.toLowerCase()];
   if (toolShortcut && !event.ctrlKey && !event.metaKey && !event.altKey &&
       !event.target.matches('input:not([type="range"]), select, textarea, [contenteditable]')) {

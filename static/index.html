@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Silicone Shadows</title>
-  <link rel="stylesheet" href="/static/review.css?v=20261211-candidates-1">
+  <link rel="stylesheet" href="/static/review.css?v=20261211-variants-dock-1">
   <link rel="stylesheet" href="/static/select.css?v=20260821-1">
   <link rel="stylesheet" href="/static/nav.css?v=20261118-1">
   <link rel="stylesheet" href="/static/metadata.css">
@@ -102,6 +102,17 @@
 
   <main>
     <section id="canvas-column">
+      <section id="variants-panel" aria-labelledby="variants-title" hidden>
+        <div class="variants-panel-header">
+          <h2 id="variants-title">Variants</h2>
+          <button id="variants-close" class="variant-icon" aria-label="Hide variants" title="Hide variants">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <div id="variant-list" role="group" aria-labelledby="variants-title"></div>
+        <button id="variant-add">Add outline</button>
+        <section id="variant-coverage" aria-label="Size coverage"></section>
+      </section>
       <div id="canvas-wrap">
         <canvas id="canvas"></canvas>
         <div id="published-state">
@@ -143,7 +154,7 @@
         <button class="view" data-view="original">Original</button>
         <button class="view" data-view="cutout">Cutout</button></div>
         <div id="variant-controls" hidden>
-          <button id="variants-open">Variants</button>
+          <button id="variants-toggle" aria-expanded="false" aria-controls="variants-panel">Variants</button>
         </div>
         <div class="view-tools"><button id="fit">Fit</button>
         <span id="view-hint" class="hint">Wheel zoom · middle drag pans</span></div>
@@ -151,120 +162,115 @@
     </section>
 
     <aside>
-      <section id="scaling-notice" role="note" aria-labelledby="scaling-notice-title" hidden>
-        <strong id="scaling-notice-title"></strong>
-        <p id="scaling-notice-step"></p>
-        <p id="scaling-notice-advice" class="hint"></p>
-        <p id="scaling-notice-issues-lead" class="hint">Catalog data may be wrong:</p>
-        <ul id="scaling-notice-issues"></ul>
-        <p id="scaling-notice-excluded" class="hint"></p>
-      </section>
+      <div id="sidebar-content">
+        <section id="scaling-notice" role="note" aria-labelledby="scaling-notice-title" hidden>
+          <strong id="scaling-notice-title"></strong>
+          <p id="scaling-notice-step"></p>
+          <p id="scaling-notice-advice" class="hint"></p>
+          <p id="scaling-notice-issues-lead" class="hint">Catalog data may be wrong:</p>
+          <ul id="scaling-notice-issues"></ul>
+          <p id="scaling-notice-excluded" class="hint"></p>
+        </section>
 
-      <section id="read-only-panel" hidden>
-        <fieldset>
-          <legend>Read-only entry</legend>
-          <div id="read-only-summary"></div>
-          <div id="read-only-info" class="hint"></div>
-          <div id="read-only-actions">
-            <button id="rereview" hidden>Edit</button>
-            <button id="edit-metadata" hidden>Edit metadata</button>
-          </div>
-        </fieldset>
-      </section>
+        <section id="read-only-panel" hidden>
+          <fieldset>
+            <legend>Read-only entry</legend>
+            <div id="read-only-summary"></div>
+            <div id="read-only-info" class="hint"></div>
+            <div id="read-only-actions">
+              <button id="rereview" hidden>Edit</button>
+              <button id="edit-metadata" hidden>Edit metadata</button>
+            </div>
+          </fieldset>
+        </section>
 
-      <div id="edit-panel">
-        <fieldset>
-          <legend>Source image</legend>
-          <p id="revision-note" class="hint" hidden>Changes stay in this browser until Save. Cancel keeps the saved result.</p>
-          <div id="source-buttons" class="button-grid">
-            <button id="revision-metadata" style="grid-column:1/-1" hidden>Edit metadata</button>
-            <button id="search-images">Search images</button>
-            <button id="use-saved-photo" style="grid-column:1/-1" hidden>Use saved photo</button>
-            <button id="open-product" title="Open product · Ctrl+C copies its link" hidden>Open product</button>
-            <button id="reset-catalog" style="grid-column:1/-1" hidden>Reset to catalog</button>
-          </div>
-          <div id="photo-candidates" hidden>
-            <div id="photo-candidates-label" class="hint">Suggested photos</div>
-            <div id="photo-candidate-list" role="group" aria-labelledby="photo-candidates-label"></div>
-          </div>
-          <div id="source-info" class="hint" style="margin-top:.55rem">Drop or paste an image onto the canvas.</div>
-        </fieldset>
+        <div id="edit-panel">
+          <fieldset>
+            <legend>Source image</legend>
+            <p id="revision-note" class="hint" hidden>Changes stay in this browser until Save. Cancel keeps the saved result.</p>
+            <div id="source-buttons" class="button-grid">
+              <button id="revision-metadata" style="grid-column:1/-1" hidden>Edit metadata</button>
+              <button id="search-images">Search images</button>
+              <button id="use-saved-photo" style="grid-column:1/-1" hidden>Use saved photo</button>
+              <button id="open-product" title="Open product · Ctrl+C copies its link" hidden>Open product</button>
+              <button id="reset-catalog" style="grid-column:1/-1" hidden>Reset to catalog</button>
+            </div>
+            <div id="photo-candidates" hidden>
+              <div id="photo-candidates-label" class="hint">Suggested photos</div>
+              <div id="photo-candidate-list" role="group" aria-labelledby="photo-candidates-label"></div>
+            </div>
+            <div id="source-info" class="hint" style="margin-top:.55rem">Drop or paste an image onto the canvas.</div>
+          </fieldset>
 
-        <fieldset class="editor">
-          <legend>1. Correct mask</legend>
-          <div class="hint step-help">
-            Use Add and Erase, or choose Redetect area and drag around a missed area to add it to the mask.
-          </div>
-          <label>Alpha threshold</label>
-          <div class="range">
-            <input id="threshold" type="range" min="1" max="255" value="128">
-            <output id="threshold-value">128</output>
-          </div>
-          <label>Overlay opacity</label>
-          <div class="range">
-            <input id="opacity" type="range" min="0" max="100" value="75">
-            <output id="opacity-value">75%</output>
-          </div>
-          <div class="button-grid" style="margin-top:.65rem">
-            <button class="tool active" data-tool="add">Add <kbd>A</kbd></button>
-            <button class="tool" data-tool="erase">Erase <kbd>E</kbd></button>
-            <button class="tool" data-tool="remask" style="grid-column:1/-1">Redetect area <kbd>R</kbd></button>
-          </div>
-          <label style="display:block;margin-top:.65rem">Brush size</label>
-          <div class="range">
-            <input id="brush" type="range" min="2" max="250" value="40">
-            <output id="brush-value">40 px</output>
-          </div>
-          <div class="button-grid" style="margin-top:.65rem">
-            <button id="undo">Undo stroke</button>
-            <button id="reset-edits">Reset paint</button>
-          </div>
-        </fieldset>
+          <fieldset class="editor">
+            <legend>1. Correct mask</legend>
+            <div class="hint step-help">
+              Use Add and Erase, or choose Redetect area and drag around a missed area to add it to the mask.
+            </div>
+            <label>Alpha threshold</label>
+            <div class="range">
+              <input id="threshold" type="range" min="1" max="255" value="128">
+              <output id="threshold-value">128</output>
+            </div>
+            <label>Overlay opacity</label>
+            <div class="range">
+              <input id="opacity" type="range" min="0" max="100" value="75">
+              <output id="opacity-value">75%</output>
+            </div>
+            <div class="button-grid" style="margin-top:.65rem">
+              <button class="tool active" data-tool="add">Add <kbd>A</kbd></button>
+              <button class="tool" data-tool="erase">Erase <kbd>E</kbd></button>
+              <button class="tool" data-tool="remask" style="grid-column:1/-1">Redetect area <kbd>R</kbd></button>
+            </div>
+            <label style="display:block;margin-top:.65rem">Brush size</label>
+            <div class="range">
+              <input id="brush" type="range" min="2" max="250" value="40">
+              <output id="brush-value">40 px</output>
+            </div>
+            <div class="button-grid" style="margin-top:.65rem">
+              <button id="undo">Undo stroke</button>
+              <button id="reset-edits">Reset paint</button>
+            </div>
+          </fieldset>
 
-        <fieldset class="editor">
-          <legend>2. Add scaling info</legend>
-          <div id="line-info">Select Length, then mark the usable portion toward the tip.</div>
-          <div class="button-grid length-actions" style="margin-top:.55rem">
-            <button class="tool" data-tool="length" style="grid-column:1/-1">Length <kbd>W</kbd></button>
-            <button id="reverse-line">Reverse</button>
-            <button id="clear-line">Clear</button>
-          </div>
-        </fieldset>
+          <fieldset class="editor">
+            <legend>2. Add scaling info</legend>
+            <div id="line-info">Select Length, then mark the usable portion toward the tip.</div>
+            <div class="button-grid length-actions" style="margin-top:.55rem">
+              <button class="tool" data-tool="length" style="grid-column:1/-1">Length <kbd>W</kbd></button>
+              <button id="reverse-line">Reverse</button>
+              <button id="clear-line">Clear</button>
+            </div>
+          </fieldset>
 
-        <fieldset class="editor">
-          <legend>3. Export</legend>
-          <label>Image quality</label>
-          <div class="rating">
-            <button data-rating="unusable"><kbd>1</kbd> Unusable</button>
-            <button data-rating="bad_perspective"><kbd>2</kbd> Bad perspective</button>
-            <button data-rating="good"><kbd>3</kbd> Good</button>
-          </div>
-          <div class="button-grid export-actions">
-            <button id="download-current">Download</button>
-            <button id="cancel-revision" aria-label="Cancel revision" hidden>Cancel</button>
-            <button id="save-next" title="Save (Space)" aria-keyshortcuts="Space">
-              <span id="save-label">Save</span>
-              <kbd aria-hidden="true"><svg viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 2.5v3h9v-3"/></svg></kbd>
-            </button>
-          </div>
-        </fieldset>
+          <fieldset class="editor">
+            <legend>3. Rate the source</legend>
+            <div class="rating">
+              <button data-rating="unusable"><kbd>1</kbd> Unusable</button>
+              <button data-rating="bad_perspective"><kbd>2</kbd> Bad perspective</button>
+              <button data-rating="good"><kbd>3</kbd> Good</button>
+            </div>
+          </fieldset>
+        </div>
       </div>
 
-      <div id="status"></div>
+      <div id="sidebar-footer">
+        <section id="submit-checklist" aria-labelledby="submit-checklist-title" hidden>
+          <strong id="submit-checklist-title"></strong>
+          <ul id="submit-checklist-items"></ul>
+        </section>
+        <div id="export-actions" class="editor button-grid" hidden>
+          <button id="download-current">Download</button>
+          <button id="cancel-revision" aria-label="Cancel revision" hidden>Cancel</button>
+          <button id="save-next" title="Save (Space)" aria-keyshortcuts="Space">
+            <span id="save-label">Save</span>
+            <kbd aria-hidden="true"><svg viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 2.5v3h9v-3"/></svg></kbd>
+          </button>
+        </div>
+        <div id="status" role="status"></div>
+      </div>
     </aside>
   </main>
-
-  <dialog id="variants-panel">
-    <div class="variants-panel-header">
-      <h2>Variants</h2>
-      <section id="variant-coverage" aria-label="Size coverage"></section>
-    </div>
-    <div id="variant-list"></div>
-    <div class="variant-panel-actions">
-      <button id="variant-add">Add outline</button>
-      <button id="variants-close">Close</button>
-    </div>
-  </dialog>
 
   <dialog id="variant-dialog">
     <form id="variant-form">
@@ -287,7 +293,7 @@
   <script src="/static/metadata.js"></script>
   <script src="/static/review-url.js?v=20261024-outlines-1"></script>
   <script src="/static/size-scaling.js?v=20261024-catalog-1"></script>
-  <script src="/static/editor-session.js?v=20261211-candidates-1"></script>
-  <script src="/static/review.js?v=20261211-resume-1"></script>
+  <script src="/static/editor-session.js?v=20261211-variants-dock-1"></script>
+  <script src="/static/review.js?v=20261211-variants-dock-1"></script>
 </body>
 </html>
