@@ -84,6 +84,7 @@ function configureCanvases(width, height) {
 async function processImage(file) {
   if (!file || uploadButton.disabled) return;
   uploadButton.disabled = true;
+  reportUsage('photo_submitted');
   setStatus($('#upload-status'), 'Joining queue…');
   try {
     const sourceUrl = URL.createObjectURL(file);
@@ -652,7 +653,8 @@ function reportUsage(event, count = 1) {
   fetch('/api/public/usage', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({event, count})}).catch(() => {});
 }
 
-reportUsage('guest_opened');
+reportUsage('home_opened');
+$('#compare-choice a').addEventListener('click', () => reportUsage('home_compare_clicked'));
 fetch('/api/session').then(json).then(session => {
   sessionUser = session.user;
   $('#catalog-choice').hidden = !sessionUser;

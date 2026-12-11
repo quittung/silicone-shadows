@@ -29,11 +29,13 @@ ARCHIVE_TOKEN_SECONDS = 60 * 60
 
 # Anonymous usage counted per UTC day: only totals, never who or which product.
 USAGE_EVENTS = {
-    "guest_opened": "Guest page opened",
-    "guest_processed": "Guest photo processed",
-    "guest_downloaded": "Guest result downloaded",
-    "compare_opened": "Compare page opened",
-    "outlines_added": "Outlines added to a comparison",
+    "home_opened": "Home opened",
+    "home_compare_clicked": "Compare clicked",
+    "photo_submitted": "Photo submitted",
+    "guest_processed": "Photo processed",
+    "guest_downloaded": "Result downloaded",
+    "compare_opened": "Compare opened",
+    "outlines_added": "Outlines added",
 }
 
 

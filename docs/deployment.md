@@ -52,12 +52,14 @@ it, with:
 
 ## Anonymous usage counts
 
-The hosted site counts, per UTC day, how often visitors who aren't signed in
-open the guest page, have a photo processed, and download a result, and how often
-they open the comparison and add outlines to it. Only those daily totals are
+The hosted site counts, per UTC day, what visitors who aren't signed in do: how
+often the home page is opened and its comparison link clicked, how often a guest
+submits a photo, has it processed and downloads the result, and how often the
+comparison is opened (from the home page or a shared link) and outlines are
+added to it. Only those daily totals are
 stored: no addresses, products or anything else about a visit. Signed-in
 contributors and the deploy smoke check (`X-Smoke-Check` header) are not
-counted. Page opens and added outlines are reported by the pages' scripts, so
+counted. Page opens, clicks, submitted photos and added outlines are reported by the pages' scripts, so
 visitors without JavaScript and most bots are not counted, and anyone could
 inflate these numbers on purpose; treat them as a rough signal. Print the last 30 days
 (or pass another number):

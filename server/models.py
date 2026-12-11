@@ -27,7 +27,13 @@ class PublicTicket(BaseModel):
 
 
 class UsageReport(BaseModel):
-    event: Literal["guest_opened", "compare_opened", "outlines_added"]
+    event: Literal[
+        "home_opened",
+        "home_compare_clicked",
+        "photo_submitted",
+        "compare_opened",
+        "outlines_added",
+    ]
     count: int = Field(default=1, ge=1, le=500)
 
 

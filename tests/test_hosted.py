@@ -841,7 +841,9 @@ class HostedAppTest(unittest.TestCase):
 
         guest = TestClient(self.app)
         for body in (
-            {"event": "guest_opened"},
+            {"event": "home_opened"},
+            {"event": "home_compare_clicked"},
+            {"event": "photo_submitted"},
             {"event": "compare_opened"},
             {"event": "outlines_added", "count": 3},
             {"event": "outlines_added"},
@@ -857,13 +859,21 @@ class HostedAppTest(unittest.TestCase):
         contributor = self.login("alice")
         contributor.post("/api/public/usage", json={"event": "compare_opened"})
         guest.post(
-            "/api/public/usage", json={"event": "guest_opened"}, headers={"X-Smoke-Check": "1"}
+            "/api/public/usage", json={"event": "home_opened"}, headers={"X-Smoke-Check": "1"}
         )
 
         usage = self.store.usage()
         self.assertEqual(
             list(usage.values()),
-            [{"guest_opened": 1, "compare_opened": 1, "outlines_added": 4}],
+            [
+                {
+                    "home_opened": 1,
+                    "home_compare_clicked": 1,
+                    "photo_submitted": 1,
+                    "compare_opened": 1,
+                    "outlines_added": 4,
+                }
+            ],
         )
         with self.store.connect() as db:
             columns = [row["name"] for row in db.execute("PRAGMA table_info(usage)")]
