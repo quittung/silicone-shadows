@@ -23,6 +23,8 @@ from PIL import Image
 TIMEOUT_SECONDS = 120
 # The public site rejects the default Python-urllib agent.
 USER_AGENT = "silicone-shadows-smoke-check"
+# Keeps the check's guest processing out of the usage counts (server/routes/public.py).
+SMOKE_CHECK_HEADER = "X-Smoke-Check"
 
 
 class SmokeError(Exception):
@@ -42,7 +44,7 @@ def request(
             Request(
                 f"{base_url}{path}",
                 data=data,
-                headers={"User-Agent": USER_AGENT, **(headers or {})},
+                headers={"User-Agent": USER_AGENT, SMOKE_CHECK_HEADER: "1", **(headers or {})},
                 method=method,
             ),
             timeout=TIMEOUT_SECONDS,

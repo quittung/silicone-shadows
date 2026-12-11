@@ -26,6 +26,11 @@ class PublicTicket(BaseModel):
     ticket: str = Field(min_length=16, max_length=128)
 
 
+class UsageReport(BaseModel):
+    event: Literal["guest_opened", "compare_opened", "outlines_added"]
+    count: int = Field(default=1, ge=1, le=500)
+
+
 class GuestSize(BaseModel):
     label: str = Field(default="One size", min_length=1, max_length=100)
     short_label: str = Field(min_length=1, max_length=20)

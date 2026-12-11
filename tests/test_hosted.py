@@ -832,6 +832,48 @@ class HostedAppTest(unittest.TestCase):
             files={"mask": ("mask.png", png_bytes(Image.fromarray(mask)), "image/png")},
         )
         self.assertEqual(reused.status_code, 403)
+        # Two photos processed, one archive downloaded; failed downloads don't count.
+        (counts,) = self.store.usage().values()
+        self.assertEqual(counts, {"guest_processed": 2, "guest_downloaded": 1})
+
+    def test_usage_counts_only_anonymous_daily_totals(self) -> None:
+        from server.cli import print_usage
+
+        guest = TestClient(self.app)
+        for body in (
+            {"event": "guest_opened"},
+            {"event": "compare_opened"},
+            {"event": "outlines_added", "count": 3},
+            {"event": "outlines_added"},
+        ):
+            self.assertEqual(guest.post("/api/public/usage", json=body).status_code, 204)
+        for body in (
+            {"event": "guest_processed"},  # counted by the server, not reported
+            {"event": "unknown"},
+            {"event": "outlines_added", "count": 0},
+            {"event": "outlines_added", "count": 501},
+        ):
+            self.assertEqual(guest.post("/api/public/usage", json=body).status_code, 422)
+        contributor = self.login("alice")
+        contributor.post("/api/public/usage", json={"event": "compare_opened"})
+        guest.post(
+            "/api/public/usage", json={"event": "guest_opened"}, headers={"X-Smoke-Check": "1"}
+        )
+
+        usage = self.store.usage()
+        self.assertEqual(
+            list(usage.values()),
+            [{"guest_opened": 1, "compare_opened": 1, "outlines_added": 4}],
+        )
+        with self.store.connect() as db:
+            columns = [row["name"] for row in db.execute("PRAGMA table_info(usage)")]
+        self.assertEqual(columns, ["day", "event", "count"])
+        with patch("builtins.print") as printed:
+            print_usage(usage, 30)
+        lines = [call.args[0] for call in printed.call_args_list]
+        self.assertTrue(lines[0].startswith("UTC day"))
+        self.assertTrue(lines[-1].startswith("Total"))
+        self.assertTrue(lines[-1].rstrip().endswith("4"))
 
     def test_security_boundaries_reject_host_bypass_and_unsafe_items(self) -> None:
         anonymous = TestClient(self.app)
@@ -917,6 +959,7 @@ class HostedAppTest(unittest.TestCase):
             results = smoke_check.run(url)
             self.assertIn("background removal", results[-1])
             self.assertTrue(all(line.startswith("ok  ") for line in results))
+            self.assertEqual(self.store.usage(), {})
 
             def crash(data, session):
                 raise MemoryError("model does not fit")

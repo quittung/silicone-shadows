@@ -50,6 +50,22 @@ it, with:
 .venv/bin/python -m server.cli --merge-users alice
 ```
 
+## Anonymous usage counts
+
+The hosted site counts, per UTC day, how often visitors who aren't signed in
+open the guest page, have a photo processed, and download a result, and how often
+they open the comparison and add outlines to it. Only those daily totals are
+stored: no addresses, products or anything else about a visit. Signed-in
+contributors and the deploy smoke check (`X-Smoke-Check` header) are not
+counted. Page opens and added outlines are reported by the pages' scripts, so
+visitors without JavaScript and most bots are not counted, and anyone could
+inflate these numbers on purpose; treat them as a rough signal. Print the last 30 days
+(or pass another number):
+
+```sh
+.venv/bin/python -m server.cli --usage
+```
+
 ## Linux service and nginx
 
 Clone the application outside `/home`, for example at

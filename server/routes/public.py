@@ -2,7 +2,9 @@
 
 import asyncio
 import json
+import logging
 import secrets
+import sqlite3
 import shutil
 import zipfile
 from io import BytesIO
@@ -26,12 +28,24 @@ from ..artifacts import (
 )
 from ..background_removal import MAX_PHOTO_SIDE, inference_photo
 from ..hosted import QueueError
-from ..models import GuestMetadata, IndependentSubmission, MainLength, PublicTicket
+from ..models import (
+    GuestMetadata,
+    IndependentSubmission,
+    MainLength,
+    PublicTicket,
+    UsageReport,
+)
 from ..workspace import Workspace
 
 MAX_PUBLIC_IMAGE_BYTES = 16 * 1024 * 1024
 MAX_PUBLIC_IMAGE_PIXELS = 25_000_000
 ALLOWED_IMAGE_FORMATS = {"BMP", "JPEG", "PNG", "TIFF", "WEBP"}
+
+
+logger = logging.getLogger(__name__)
+
+# The deploy smoke check sends this so its test run isn't counted as a guest.
+SMOKE_CHECK_HEADER = "X-Smoke-Check"
 
 
 def _address(request: Request) -> str:
@@ -150,6 +164,20 @@ def register(app: FastAPI, workspace: Workspace) -> None:
     queue = workspace.public_queue
     store = workspace.hosted_store
 
+    def count_usage(request: Request, event: str, amount: int = 1) -> None:
+        """Count anonymous use: signed-in contributors and smoke checks are left out."""
+        if not store or request.state.user or SMOKE_CHECK_HEADER in request.headers:
+            return
+        try:
+            store.count_usage(event, amount)
+        except sqlite3.Error:
+            # Counting must never break the page or the processing it counts.
+            logger.exception("Could not count usage event %s", event)
+
+    @app.post("/api/public/usage", status_code=204)
+    def report_usage(request: Request, body: UsageReport) -> None:
+        count_usage(request, body.event, body.count)
+
     @app.get("/api/public/metadata-options")
     def metadata_options() -> dict:
         return workspace.metadata_options
@@ -198,6 +226,7 @@ def register(app: FastAPI, workspace: Workspace) -> None:
             photo = await asyncio.to_thread(inference_photo, source)
             result = await asyncio.to_thread(workspace.remove_background, photo)
             succeeded = True
+            count_usage(request, "guest_processed")
         finally:
             archive_token = queue.finish(
                 ticket, _address(request) if succeeded else None
@@ -244,6 +273,7 @@ def register(app: FastAPI, workspace: Workspace) -> None:
             archive = _archive(submission.metadata, svg)
         except (OSError, ValueError) as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
+        count_usage(request, "guest_downloaded")
         return Response(
             archive,
             media_type="application/zip",

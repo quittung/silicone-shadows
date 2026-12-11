@@ -647,6 +647,12 @@ window.addEventListener('keydown', event => {
 window.addEventListener('resize', resizeCanvas);
 new ResizeObserver(resizeCanvas).observe(wrap);
 
+// Anonymous daily totals; the server ignores signed-in users.
+function reportUsage(event, count = 1) {
+  fetch('/api/public/usage', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({event, count})}).catch(() => {});
+}
+
+reportUsage('guest_opened');
 fetch('/api/session').then(json).then(session => {
   sessionUser = session.user;
   $('#catalog-choice').hidden = !sessionUser;

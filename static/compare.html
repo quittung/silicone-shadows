@@ -1078,7 +1078,10 @@
     async function addProduct() {
       const product = selectedProduct();
       const size = product?.sizes.find(item => item.index === Number($('#size').value));
-      if (product && size) await addProductSize(product, size);
+      if (!product || !size) return;
+      const before = objects.length;
+      await addProductSize(product, size);
+      if (objects.length > before) reportUsage('outlines_added');
     }
 
     async function addFiltered() {
@@ -1138,6 +1141,7 @@
         if (!await paintLoadingBatch(operation, batchStarted)) break;
       }
       bulkAdding = false;
+      if (added) reportUsage('outlines_added', Math.min(added, 500));
       finishLoading();
       if (lastAdded) selected = lastAdded;
       $('#loading-progress').hidden = true;
@@ -1931,7 +1935,13 @@
       render();
     }).observe(wrap);
 
+    // Anonymous daily totals; the server ignores signed-in users.
+    function reportUsage(event, count = 1) {
+      fetch('/api/public/usage', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({event, count})}).catch(() => {});
+    }
+
     async function loadComparison() {
+      reportUsage('compare_opened');
       try {
         const response = await fetch('/api/comparison/products');
         if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);

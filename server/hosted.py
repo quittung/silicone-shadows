@@ -27,6 +27,15 @@ RATE_COUNT = 5
 QUEUE_LIMIT = 20
 ARCHIVE_TOKEN_SECONDS = 60 * 60
 
+# Anonymous usage counted per UTC day: only totals, never who or which product.
+USAGE_EVENTS = {
+    "guest_opened": "Guest page opened",
+    "guest_processed": "Guest photo processed",
+    "guest_downloaded": "Guest result downloaded",
+    "compare_opened": "Compare page opened",
+    "outlines_added": "Outlines added to a comparison",
+}
+
 
 def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
@@ -96,6 +105,12 @@ class HostedStore:
                 CREATE TABLE IF NOT EXISTS item_activity (
                     item_id TEXT PRIMARY KEY,
                     last_opened_at REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS usage (
+                    day TEXT NOT NULL,
+                    event TEXT NOT NULL,
+                    count INTEGER NOT NULL,
+                    PRIMARY KEY (day, event)
                 );
                 CREATE TABLE IF NOT EXISTS submissions (
                     item_id TEXT PRIMARY KEY,
@@ -502,6 +517,30 @@ class HostedStore:
                 "SELECT item_id, last_opened_at FROM item_activity"
             ).fetchall()
         return {row["item_id"]: row["last_opened_at"] for row in rows}
+
+    def count_usage(self, event: str, amount: int = 1) -> None:
+        if event not in USAGE_EVENTS:
+            raise ValueError(f"unknown usage event: {event}")
+        day = time.strftime("%Y-%m-%d", time.gmtime())
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO usage (day, event, count) VALUES (?, ?, ?) "
+                "ON CONFLICT (day, event) DO UPDATE SET count = count + excluded.count",
+                (day, event, amount),
+            )
+
+    def usage(self, days: int = 30) -> dict[str, dict[str, int]]:
+        """Counts by UTC day, newest first, for the last ``days`` days."""
+        since = time.strftime("%Y-%m-%d", time.gmtime(time.time() - (days - 1) * 86400))
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT day, event, count FROM usage WHERE day >= ? ORDER BY day DESC",
+                (since,),
+            ).fetchall()
+        result: dict[str, dict[str, int]] = {}
+        for row in rows:
+            result.setdefault(row["day"], {})[row["event"]] = row["count"]
+        return result
 
     def put_submission(
         self,

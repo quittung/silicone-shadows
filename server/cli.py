@@ -10,7 +10,7 @@ from .app import create_app
 from .background_removal import limit_heap_retention
 from .catalog import ensure_catalog
 from .catalog_updates import selected_source
-from .hosted import HostedStore
+from .hosted import USAGE_EVENTS, HostedStore
 
 
 def main() -> None:
@@ -38,6 +38,14 @@ def main() -> None:
         "--merge-users",
         metavar="NAME",
         help="fold duplicate accounts with this name into the oldest one",
+    )
+    parser.add_argument(
+        "--usage",
+        nargs="?",
+        const=30,
+        type=int,
+        metavar="DAYS",
+        help="print anonymous daily usage counts for the last DAYS days (default 30)",
     )
     parser.add_argument("--reviewer", action="store_true")
     parser.add_argument(
@@ -67,6 +75,9 @@ def main() -> None:
                 print(f"Login link path (one use, expires in 10 minutes): /invite/{token}")
         except ValueError as error:
             parser.error(str(error))
+        return
+    if args.usage is not None:
+        print_usage(HostedStore(args.database).usage(args.usage), args.usage)
         return
     if args.merge_users:
         count = HostedStore(args.database).merge_users(args.merge_users)
@@ -117,6 +128,22 @@ def main() -> None:
         forwarded_allow_ips="127.0.0.1" if args.hosted else None,
         server_header=not args.hosted,
     )
+
+
+def print_usage(usage: dict[str, dict[str, int]], days: int) -> None:
+    if not usage:
+        print(f"No usage counted in the last {days} days.")
+        return
+    print("UTC day     " + "  ".join(USAGE_EVENTS.values()))
+    widths = [len(label) for label in USAGE_EVENTS.values()]
+    totals = dict.fromkeys(USAGE_EVENTS, 0)
+    for day, counts in usage.items():
+        for event in USAGE_EVENTS:
+            totals[event] += counts.get(event, 0)
+        cells = (str(counts.get(event, 0)) for event in USAGE_EVENTS)
+        print(f"{day}  " + "  ".join(c.rjust(w) for c, w in zip(cells, widths)))
+    cells = (str(totals[event]) for event in USAGE_EVENTS)
+    print("Total       " + "  ".join(c.rjust(w) for c, w in zip(cells, widths)))
 
 
 if __name__ == "__main__":
