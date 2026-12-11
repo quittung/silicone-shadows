@@ -2,11 +2,13 @@
 
 import asyncio
 from functools import partial
+from urllib.parse import quote
 
 from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
 from .. import editor_document as documents
+from .. import photo_candidates
 from ..hosted import ClaimError
 from ..workspace import MAX_IMAGE_BYTES, CatalogImageUnavailable
 
@@ -63,7 +65,12 @@ def register(app, workspace):
                 "source_unavailable": True,
                 "certificate_error": error.certificate_error,
             }
-        return result | {"claim_expires_at": expires}
+        candidates = photo_candidates.describe(
+            workspace,
+            item_id,
+            lambda name: f"{documents.asset_url(base, 'candidate')}&file={quote(name)}",
+        )
+        return result | {"claim_expires_at": expires, "photo_candidates": candidates}
 
     @app.post("/api/editor/items/{item_id}/claim")
     def heartbeat_document(item_id: str, request: Request):
@@ -88,7 +95,12 @@ def register(app, workspace):
 
     @app.get("/api/editor/items/{item_id}/asset/{kind}")
     def asset(
-        item_id: str, kind: str, request: Request, baseline: str, variant: str = ""
+        item_id: str,
+        kind: str,
+        request: Request,
+        baseline: str,
+        variant: str = "",
+        file: str = "",
     ):
         base = documents.baseline(workspace, item_id)
         documents.authorize_edit(base, request.state.user)
@@ -102,6 +114,8 @@ def register(app, workspace):
             )
         elif kind == "reference":
             path = base.photo(variant)
+        elif kind == "candidate":
+            path = photo_candidates.file(workspace, item_id, file)
         elif kind in {"source", "mask"} and not base.records and not variant:
             paths = workspace.paths(item_id)
             path = paths["source" if kind == "source" else "rembg"]

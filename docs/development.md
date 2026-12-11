@@ -204,6 +204,24 @@ Claim expiry suspends editing without clearing the browser document. Resume
 editing reacquires a claim and checks the same baseline before restoring the
 tools. Reloading or leaving a dirty tab displays the browser unsaved-work warning.
 
+## Suggested photos
+
+An external helper can pre-pick product photos and upload them to
+`photo-candidates/<item_id>/` in the state directory, beside the work directory
+(`/var/lib/silicone-shadows/` when hosted, `.local/` or `.local/hosted/` locally).
+Each folder holds `picks.json` and the image files it lists: ranked `picks`
+and optional `outlines`, each covering a group of full catalog size names.
+`server/photo_candidates.py` validates the folder; a malformed one counts as
+no candidates. The editor open response includes their metadata, and only
+listed files are served, through the editor asset route.
+
+Opening a product without saved or pending work processes the suggested photos
+as alternative images and, when `outlines` is given, creates one outline per
+size group. Sizes the product lacks are skipped with a console warning, and
+sizes without a suggested outline keep a general outline with pick 1. A strip
+of thumbnails in **Source image** swaps the active outline's photo; it is also
+offered for saved products, without replacing their work automatically.
+
 ## Size scaling check
 
 Outlines are scaled uniformly by usable length, so a product whose girth does not
