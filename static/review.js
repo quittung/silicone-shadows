@@ -918,7 +918,8 @@ async function resetToCatalog() {
 }
 
 async function rereview() {
-  if (!current?.can_edit || editorBusy || remaskBusy) return;
+  if (!current || editorBusy || remaskBusy) return;
+  // Resuming an expired claim keeps the working copy; can_edit only gates opening a saved result.
   if (editSession) {
     const session = editSession;
     editorBusy = true;
@@ -935,6 +936,7 @@ async function rereview() {
     finally { editorBusy = false; }
     return;
   }
+  if (!current.can_edit) return;
   await loadItem(current.edit_item_id || current.id, 'replace', false, true);
 }
 
