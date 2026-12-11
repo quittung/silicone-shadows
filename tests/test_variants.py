@@ -9,7 +9,7 @@ from PIL import Image
 
 from server import create_app
 from server.hosted import HostedStore
-from server.variants import paths, validate_variants
+from server.variants import paths, size_labels, validate_variants
 from tests.test_review import png_bytes
 
 
@@ -114,6 +114,23 @@ class VariantsTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             response.json()["size_labels"], {"Small": "S", "Medium": "M", "Large": "L"}
+        )
+
+    def test_sizes_sharing_a_full_name_show_both_short_labels(self):
+        self.assertEqual(
+            size_labels(
+                [
+                    {"sl": "Medium", "ShortLabel": "S"},
+                    {"sl": "Medium", "ShortLabel": "M"},
+                    {"sl": "Large", "ShortLabel": "L"},
+                    {"sl": "XL"},
+                ]
+            ),
+            {"Medium": "S/M", "Large": "L", "XL": "XL"},
+        )
+        self.assertEqual(
+            size_labels([{"label": "Small", "short_label": "S"}], True),
+            {"Small": "S"},
         )
 
     def test_grouped_variant_and_general_resolve_to_different_files(self):

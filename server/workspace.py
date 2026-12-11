@@ -26,7 +26,7 @@ from .artifacts import (
 )
 from .background_removal import BackgroundRemover
 from .catalog import has_measurements, slug, ssl_context_for
-from .catalog_checks import measurement_issues
+from .catalog_checks import contributor_issues, load_confirmed
 from .hosted import HostedStore, PublicQueue, User
 from .models import GuestMetadata, IndependentSubmission, ReviewState
 
@@ -180,7 +180,7 @@ class Workspace:
                 raise ValueError(f"unsupported catalog image path: {product['pic']}")
             pics_by_stem.setdefault(pic.stem, set()).add(product["pic"])
 
-        self.catalog_issues = measurement_issues(self.catalog)
+        self.catalog_issues = contributor_issues(self.catalog, load_confirmed())
 
         self.catalog_by_stem: dict[str, list[dict]] = {}
         self.catalog_by_id: dict[str, dict] = {}

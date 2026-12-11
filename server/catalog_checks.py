@@ -1,13 +1,17 @@
 """Consistency checks for size measurements in the Fantasy Toybox catalog."""
 
+import json
 import math
 import statistics
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 
 
 MEASUREMENTS = {"len": "length", "circ": "circumference", "wcirc": "widest"}
 GIRTHS = ("circ", "wcirc")
+# Findings checked by hand and found correct, e.g. a toy that really tapers.
+CONFIRMED = Path(__file__).with_name("catalog_confirmed.json")
 # Matches the "possibly non-uniform" tolerance in static/size-scaling.js.
 PROPORTION_TOLERANCE = 0.15
 # Decreases up to the catalog's quarter-inch rounding are not reported.
@@ -29,6 +33,23 @@ class Finding:
     # The listed sizes probably carry one wrong value, so size comparisons
     # should leave them out.
     wrong_value: bool = False
+    # Catalog values the finding points at, as [size label, field] pairs (see
+    # Lead), so reports can highlight them.
+    suspect: list[list[str]] = field(default_factory=list)
+    compared: list[list[str]] = field(default_factory=list)
+
+
+@dataclass
+class Lead:
+    """What a check reports about one product."""
+
+    sizes: list[str]
+    detail: str
+    # (size label, field) pairs: the values that look wrong, and the values they
+    # are judged against. Fields are size keys (len, circ, wcirc, sl, sc); the
+    # product's widest-point label is ("", "wl").
+    suspect: list[tuple[str, str]] = field(default_factory=list)
+    compared: list[tuple[str, str]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -38,9 +59,10 @@ class Check:
     explanation: str
     run: Callable
     wrong_value: bool = False
-    # Whether the finding makes measurements less trustworthy for contributors;
-    # the others only concern catalog upkeep.
-    affects_measurements: bool = True
+    # Whether contributors see the finding in the editor and moderation page:
+    # it makes measurements less trustworthy or sizes impossible to tell apart.
+    # The others only concern catalog upkeep.
+    for_contributors: bool = True
 
 
 def number(value: object) -> float | None:
@@ -102,7 +124,9 @@ def pi_multiples(values: list[float]) -> bool:
 def missing_size_code(product: dict, sizes: list[dict]):
     for size in sizes:
         if number(size.get("sc")) is None:
-            yield [label(size)], f"{label(size)} has no size code"
+            yield Lead(
+                [label(size)], f"{label(size)} has no size code", [(label(size), "sc")]
+            )
 
 
 def invalid_values(product: dict, sizes: list[dict]):
@@ -110,7 +134,11 @@ def invalid_values(product: dict, sizes: list[dict]):
         for key, name in MEASUREMENTS.items():
             value = size.get(key)
             if value is not None and number(value) is None:
-                yield [label(size)], f"{label(size)} {name} is {value!r}"
+                yield Lead(
+                    [label(size)],
+                    f"{label(size)} {name} is {value!r}",
+                    [(label(size), key)],
+                )
 
 
 def duplicate_labels(product: dict, sizes: list[dict]):
@@ -119,14 +147,15 @@ def duplicate_labels(product: dict, sizes: list[dict]):
         named.setdefault(str(size.get("sl")), []).append(label(size))
     for name, labels in named.items():
         if len(labels) > 1:
-            yield (
+            yield Lead(
                 labels,
                 (
-                    f"the full size name “{name}” is used by {' and '.join(labels)}; "
-                    "the short labels differ, so one full name is probably wrong"
+                    f"{' and '.join(labels)} share the full size name “{name}”, so "
+                    "they count as one size and cannot get separate outlines"
                     if len(set(labels)) == len(labels)
                     else f"“{name}” is listed {len(labels)} times"
                 ),
+                [(size_label, "sl") for size_label in labels],
             )
 
 
@@ -140,21 +169,30 @@ def identical_sizes(product: dict, sizes: list[dict]):
     for values, labels in groups.items():
         if len(labels) > 1:
             shown = " / ".join(inches(value) if value else "–" for value in values)
-            yield labels, f"{' and '.join(labels)} share every measurement ({shown})"
+            yield Lead(
+                labels,
+                f"{' and '.join(labels)} share every measurement ({shown})",
+                [
+                    (size_label, key)
+                    for size_label in labels
+                    for key, value in zip(MEASUREMENTS, values)
+                    if value
+                ],
+            )
 
 
-def length_order(product: dict, sizes: list[dict]):
+def size_order(product: dict, sizes: list[dict]):
+    """Lengths that drop as the size code grows, or girths that drop as length grows."""
     for smaller, larger in length_inversions(sizes):
-        yield (
-            [label(smaller), label(larger)],
+        pair = [label(smaller), label(larger)]
+        yield Lead(
+            pair,
             (
                 f"length drops from {inches(smaller['len'])} ({label(smaller)}) "
                 f"to {inches(larger['len'])} ({label(larger)})"
             ),
+            [(size_label, "len") for size_label in pair],
         )
-
-
-def girth_order(product: dict, sizes: list[dict]):
     ordered = by_length(sizes)
     for girth in GIRTHS:
         measured = [size for size in ordered if number(size.get(girth))]
@@ -163,39 +201,41 @@ def girth_order(product: dict, sizes: list[dict]):
                 larger["len"] > smaller["len"]
                 and smaller[girth] - larger[girth] > ROUNDING
             ):
-                yield (
-                    [label(smaller), label(larger)],
+                pair = [label(smaller), label(larger)]
+                yield Lead(
+                    pair,
                     (
                         f"{MEASUREMENTS[girth]} drops from {inches(smaller[girth])} "
                         f"({label(smaller)}) to {inches(larger[girth])} ({label(larger)}) "
                         "although the length grows"
                     ),
+                    [(size_label, girth) for size_label in pair],
+                    [(size_label, "len") for size_label in pair],
                 )
 
 
-def widest_mismatch(product: dict, sizes: list[dict]):
+def narrow_knot(product: dict, sizes: list[dict]):
+    """Sizes whose knot is narrower than the normal circumference. Only a knot is
+    wider by nature; other named features (medial ring, head) can be narrower."""
+    if str(product.get("sz", {}).get("wl") or "").casefold() != "knot":
+        return
     both = [
         size for size in sizes if number(size.get("circ")) and number(size.get("wcirc"))
     ]
-    exceeding = [size for size in both if size["circ"] > size["wcirc"]]
-    # A product-wide pattern means the "widest" point (e.g. Head) is narrower.
-    if not exceeding or len(exceeding) == len(both):
+    over = [size for size in both if size["circ"] > size["wcirc"]]
+    if not over:
         return
-    odd = (
-        exceeding
-        if len(exceeding) <= len(both) / 2
-        else [size for size in both if size not in exceeding]
+    labels = [label(size) for size in over]
+    names = (
+        labels[0] if len(labels) == 1 else f"{', '.join(labels[:-1])} and {labels[-1]}"
     )
-    relation = "exceeds" if odd is exceeding else "is below"
-    others = "below" if odd is exceeding else "above"
-    for size in odd:
-        yield (
-            [label(size)],
-            (
-                f"{label(size)} circumference {inches(size['circ'])} {relation} its widest "
-                f"{inches(size['wcirc'])}; in the other sizes it is {others} the widest"
-            ),
-        )
+    yield Lead(
+        labels,
+        f"{names} {'has' if len(labels) == 1 else 'have'} a knot narrower than the "
+        "normal circumference",
+        [(size_label, girth) for size_label in labels for girth in GIRTHS],
+        [(label(size), girth) for size in both if size not in over for girth in GIRTHS],
+    )
 
 
 def implausible_girth(product: dict, sizes: list[dict]):
@@ -214,15 +254,14 @@ def implausible_girth(product: dict, sizes: list[dict]):
         factors = ", ".join(
             inches(round(value / math.pi, 1)) for value in circumferences
         )
-        explanation = (
-            f"every value is π × ({factors}); those may already be circumferences, "
-            "or diameters in cm"
-        )
+        explanation = f"all values are π × ({factors})"
     else:
-        explanation = f"read as centimetres it would be {ratio / 2.54:.1f}× the length"
-    yield (
+        explanation = f"read as centimetres, {ratio / 2.54:.1f}×"
+    yield Lead(
         [label(size) for size in measured],
-        (f"circumference is {ratio:.1f}× the length; {explanation}"),
+        f"circumference is {ratio:.1f}× the length; {explanation}",
+        [(label(size), "circ") for size in measured],
+        [(label(size), "len") for size in measured],
     )
 
 
@@ -230,6 +269,7 @@ def proportion_outlier(product: dict, sizes: list[dict]):
     ordered = by_length(sizes)
     for before, size, after in zip(ordered, ordered[1:], ordered[2:]):
         breaks = []
+        broken = []
         for girth in GIRTHS:
             into, out_of, around = (
                 deviation(before, size, girth),
@@ -246,28 +286,39 @@ def proportion_outlier(product: dict, sizes: list[dict]):
                     f"{MEASUREMENTS[girth]} {inches(size[girth])} "
                     f"({into:+.0%} then {out_of:+.0%})"
                 )
+                broken.append(girth)
         if breaks:
-            yield (
+            yield Lead(
                 [label(size)],
                 (
                     f"{label(size)} {' and '.join(breaks)} breaks the proportions shared by "
                     f"{label(before)} and {label(after)}"
                 ),
+                [(label(size), girth) for girth in broken],
+                [
+                    (label(neighbour), girth)
+                    for neighbour in (before, after)
+                    for girth in broken
+                ],
             )
 
 
 def missing_widest_label(product: dict, sizes: list[dict]):
     if any(number(size.get("wcirc")) for size in sizes) and not product["sz"].get("wl"):
-        yield [], "widest circumference is given without saying where it is measured"
+        yield Lead(
+            [],
+            "widest circumference is given without saying where it is measured",
+            [("", "wl")],
+        )
 
 
 CHECKS = [
     Check(
         "missing_size_code",
         "Missing size code",
-        "Sizes without a size code, so their order relative to the other sizes is unknown.",
+        "A size has no size code (sc), so its place in the size order is unknown.",
         missing_size_code,
-        affects_measurements=False,
+        for_contributors=False,
     ),
     Check(
         "invalid_values",
@@ -278,10 +329,8 @@ CHECKS = [
     Check(
         "duplicate_labels",
         "Duplicate size names",
-        "A full size name (sl) appears more than once, so the sizes cannot be told "
-        "apart by name. The short labels shown on the site may still differ.",
+        "Two sizes share a full size name (sl), so they cannot be told apart by name.",
         duplicate_labels,
-        affects_measurements=False,
     ),
     Check(
         "identical_sizes",
@@ -291,30 +340,26 @@ CHECKS = [
         identical_sizes,
     ),
     Check(
-        "length_order",
-        "Length out of order",
-        "A larger size (by size order) is shorter than the size before it.",
-        length_order,
+        "size_order",
+        "Measurement drops as size grows",
+        "Length or circumference gets smaller from one size to the next larger one.",
+        size_order,
     ),
     Check(
-        "girth_order",
-        "Girth shrinks as length grows",
-        "A longer size has a clearly smaller circumference than a shorter one.",
-        girth_order,
-    ),
-    Check(
-        "widest_mismatch",
-        "Circumference vs. widest point",
-        "In one size the circumference and widest circumference swap order compared "
-        "with the product's other sizes, which points to a typo.",
-        widest_mismatch,
+        "narrow_knot",
+        "Knot narrower than the shaft",
+        "A knot should be wider than the normal circumference. These sizes are the "
+        "exceptions.",
+        narrow_knot,
         wrong_value=True,
     ),
     Check(
         "implausible_girth",
         "Implausibly large circumference",
         "Circumferences far larger than the length, which suggests a unit or "
-        "diameter-to-circumference conversion problem. Eggs and plugs are excluded.",
+        "diameter-to-circumference conversion problem. Where all values are π × a "
+        "round number, those numbers may already be the circumferences, or diameters "
+        "in cm. Eggs and plugs are excluded.",
         implausible_girth,
     ),
     Check(
@@ -330,12 +375,35 @@ CHECKS = [
         "Widest point not named",
         "A widest circumference is given without the location it is measured at.",
         missing_widest_label,
-        affects_measurements=False,
+        for_contributors=False,
     ),
 ]
 
 
-def audit(catalog: list[dict]) -> list[Finding]:
+def load_confirmed(path: Path = CONFIRMED) -> list[dict]:
+    """Confirmations: {check, product_id, reason, catalog, sizes}, where sizes is
+    the product's "sz" entry when it was checked."""
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+
+
+def save_confirmed(entries: list[dict], path: Path = CONFIRMED) -> None:
+    path.write_text(
+        json.dumps(entries, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
+
+def confirmed_checks(product: dict, confirmed: list[dict]) -> set[str]:
+    """Checks confirmed correct for this product. A confirmation lapses once the
+    catalog changes the product's sizes, so the finding is checked again."""
+    return {
+        entry["check"]
+        for entry in confirmed
+        if entry["product_id"] == product.get("id")
+        and entry["sizes"] == product.get("sz")
+    }
+
+
+def audit(catalog: list[dict], confirmed: list[dict] = ()) -> list[Finding]:
     findings = []
     for product in catalog:
         sizes = [
@@ -343,28 +411,35 @@ def audit(catalog: list[dict]) -> list[Finding]:
             for size in product.get("sz", {}).get("s") or []
             if isinstance(size, dict)
         ]
+        skipped = confirmed_checks(product, confirmed) if confirmed else set()
         for check in CHECKS:
-            for size_labels, detail in check.run(product, sizes):
+            if check.key in skipped:
+                continue
+            for lead in check.run(product, sizes):
                 findings.append(
                     Finding(
                         check.key,
                         product["id"],
                         str(product.get("vn") or ""),
                         str(product.get("n") or "").strip(),
-                        size_labels,
-                        detail,
+                        lead.sizes,
+                        lead.detail,
                         check.wrong_value,
+                        [list(mark) for mark in lead.suspect],
+                        [list(mark) for mark in lead.compared],
                     )
                 )
     return findings
 
 
-def measurement_issues(catalog: list[dict]) -> dict[object, list[dict]]:
-    """Findings that affect measurements, by product ID, for contributor views."""
+def contributor_issues(
+    catalog: list[dict], confirmed: list[dict] = ()
+) -> dict[object, list[dict]]:
+    """Findings contributors should see, by product ID."""
     checks = {check.key: check for check in CHECKS}
     issues: dict[object, list[dict]] = {}
-    for finding in audit(catalog):
-        if checks[finding.check].affects_measurements:
+    for finding in audit(catalog, confirmed):
+        if checks[finding.check].for_contributors:
             issues.setdefault(finding.product_id, []).append(
                 {
                     "detail": finding.detail,

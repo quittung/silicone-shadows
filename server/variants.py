@@ -31,6 +31,18 @@ def size_key(size: dict, independent: bool = False) -> str:
     )
 
 
+def size_labels(sizes: list[dict], independent: bool = False) -> dict[str, str]:
+    """Display labels by size key. Sizes that share a full name share a key (a
+    catalog error the editor warns about), so their short labels are joined,
+    e.g. "S/M", instead of one hiding the other."""
+    short = "short_label" if independent else "ShortLabel"
+    names: dict[str, list[str]] = {}
+    for size in sizes:
+        key = size_key(size, independent)
+        names.setdefault(key, []).append(str(size.get(short) or key))
+    return {key: "/".join(dict.fromkeys(labels)) for key, labels in names.items()}
+
+
 def validate_variants(variants: dict, known_sizes: set[str] | None = None) -> None:
     if not isinstance(variants, dict):
         raise ValueError("variants must be an object")
@@ -327,24 +339,23 @@ def register(app, workspace) -> None:
             if products or independent
             else []
         )
-        size_labels = (
-            {
-                size_key(size, True): size.get("short_label") or size_key(size, True)
-                for size in metadata.get("sizes", [])
-            }
+        labels = (
+            size_labels(metadata.get("sizes", []), True)
             if independent
             else {
-                size_key(size): size.get("ShortLabel") or size_key(size)
-                for size in products[0].get("sz", {}).get("s", [])
-                if size_key(size) in known
+                key: label
+                for key, label in size_labels(
+                    products[0].get("sz", {}).get("s", [])
+                ).items()
+                if key in known
             }
-            if products or independent
+            if products
             else {}
         )
         return {
             "outlines": entries,
             "sizes": ordered_sizes,
-            "size_labels": size_labels,
+            "size_labels": labels,
             "general": info["general"],
         }
 

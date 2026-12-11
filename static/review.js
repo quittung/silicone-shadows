@@ -153,7 +153,9 @@ function renderVariantControls() {
     headers.append(label); values.append(value);
     if (groups.size) {
       const group = groups.get(size) ?? null;
-      const wrongValue = wrongValues.has(variantCollection.size_labels?.[size] || size);
+      // A shared-name size key carries several short labels, e.g. "S/M".
+      const wrongValue = (variantCollection.size_labels?.[size] || size).split('/')
+        .some(shortLabel => wrongValues.has(shortLabel));
       const suggestion = document.createElement('td'); suggestion.className = 'variant-suggested';
       suggestion.textContent = group !== null ? groupLetter(group) : wrongValue ? '?' : '–';
       suggestion.title = group !== null ? `${size}: Suggested group ${groupLetter(group)}`

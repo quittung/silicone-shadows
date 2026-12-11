@@ -88,9 +88,7 @@ class Baseline:
         independent = not self.workspace.catalog_by_stem.get(self.item_id)
         if independent:
             sizes = self.metadata.get("sizes", [])
-            return [s["label"] for s in sizes], {
-                s["label"]: s.get("short_label", s["label"]) for s in sizes
-            }
+            return [s["label"] for s in sizes], variants.size_labels(sizes, True)
         products = self.workspace.catalog_by_stem.get(self.item_id, [])
         sets = [
             {variants.size_key(s) for s in p.get("sz", {}).get("s", [])}
@@ -103,10 +101,7 @@ class Baseline:
                 variants.size_key(s) for s in sizes if variants.size_key(s) in known
             )
         )
-        return keys, {
-            variants.size_key(s): s.get("ShortLabel") or variants.size_key(s)
-            for s in sizes
-        }
+        return keys, variants.size_labels(sizes)
 
 
 def baseline(workspace, item_id):

@@ -230,18 +230,17 @@ image get no suggestions, since their proportions can differ.
 ## Catalog consistency checks
 
 `server/catalog_checks.py` looks for suspicious catalog measurements: duplicate
-or identical sizes, lengths or girths out of order, implausibly large
+or identical sizes, measurements that drop as the size grows, implausibly large
 circumferences (often a unit or π conversion slip), and single sizes that break
 the proportions of their neighbours. The workspace runs it when the catalog
 loads. The editor and moderation page list a product's findings, and sizes that
 probably carry one wrong value are left out of the scaling check and suggested
 groups.
 
-Write a report for the pinned catalog, e.g. to send to the catalog maintainer:
+Findings checked by hand and found correct, such as a toy that really tapers,
+are listed in `server/catalog_confirmed.json` with the product's sizes at the
+time. The checks skip them until the catalog changes those sizes.
 
-```sh
-.venv/bin/python admin/catalog_audit.py --output dist/catalog-report.md
-```
-
-Add `--json` for machine-readable findings, or `--products` to audit another
-catalog file. Findings are leads to verify against vendor size charts.
+Each finding also lists the values it points at (`suspect`) and the values it
+compares them with (`compared`), as size and measurement pairs, so a report can
+highlight them. Findings are leads to verify against vendor size charts.

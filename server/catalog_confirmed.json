@@ -1,0 +1,41 @@
+[
+  {
+    "check": "size_order",
+    "product_id": 1927,
+    "name": "Depths of Hell",
+    "reason": "Checked by hand: the circumference really narrows as the sizes get longer.",
+    "catalog": "v244",
+    "sizes": {
+      "wl": "Lower Shaft",
+      "s": [
+        {
+          "sc": 3,
+          "sl": "Small",
+          "p": 78,
+          "len": 9.8,
+          "circ": 5.9,
+          "wcirc": 7,
+          "ShortLabel": "S"
+        },
+        {
+          "sc": 4,
+          "sl": "Medium",
+          "p": 92,
+          "len": 16.1,
+          "circ": 5.5,
+          "wcirc": 7,
+          "ShortLabel": "M"
+        },
+        {
+          "sc": 5,
+          "sl": "Large",
+          "p": 112,
+          "len": 22.4,
+          "circ": 5.1,
+          "wcirc": 7,
+          "ShortLabel": "L"
+        }
+      ]
+    }
+  }
+]
