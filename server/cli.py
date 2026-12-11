@@ -7,6 +7,7 @@ from pathlib import Path
 import uvicorn
 
 from .app import create_app
+from .background_removal import limit_heap_retention
 from .catalog import ensure_catalog
 from .catalog_updates import selected_source
 from .hosted import HostedStore
@@ -95,6 +96,7 @@ def main() -> None:
     elif not args.products.is_file():
         parser.error(f"product catalog does not exist: {args.products}")
     print(f"Silicone Shadows: http://{args.host}:{args.port}")
+    limit_heap_retention()
     uvicorn.run(
         create_app(
             args.input,

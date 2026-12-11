@@ -20,7 +20,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from server.background_removal import BackgroundRemover  # noqa: E402
+from server.background_removal import (  # noqa: E402
+    BackgroundRemover,
+    limit_heap_retention,
+)
 
 
 def resident_mib() -> int:
@@ -42,6 +45,7 @@ def main() -> int:
     if not images:
         print("No sample images; pass image paths explicitly.", file=sys.stderr)
         return 2
+    limit_heap_retention()  # as server.cli does before serving
     print(f"start            {resident_mib():5d} MiB")
     remover = BackgroundRemover()
     timings = []

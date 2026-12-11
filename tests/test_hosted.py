@@ -707,12 +707,48 @@ class HostedAppTest(unittest.TestCase):
                 files={"image": ("private.png", image, "image/png")},
             )
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.content, image)
+        with Image.open(BytesIO(response.content)) as returned, Image.open(
+            BytesIO(image)
+        ) as uploaded:
+            self.assertEqual(returned.tobytes(), uploaded.tobytes())
         self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertTrue(response.headers["x-archive-token"])
         expired = client.post("/api/public/queue/status", json={"ticket": ticket})
         self.assertEqual(expired.status_code, 404)
         self.assertEqual(list(self.root.rglob("private.png")), [])
+
+    def test_public_processing_downscales_large_photos(self) -> None:
+        from server.background_removal import MAX_PHOTO_SIDE
+
+        fake_rembg = types.ModuleType("rembg")
+        fake_rembg.new_session = lambda model, sess_opts: object()
+        fake_rembg.remove = lambda data, session: data
+        client = TestClient(self.app)
+        ticket = client.post("/api/public/queue").json()["ticket"]
+        client.post("/api/public/queue/status", json={"ticket": ticket})
+        upload = BytesIO()
+        Image.new("RGB", (MAX_PHOTO_SIDE, MAX_PHOTO_SIDE * 2)).save(upload, "JPEG")
+        with patch.dict(sys.modules, {"rembg": fake_rembg}):
+            response = client.post(
+                "/api/public/rembg",
+                data={"ticket": ticket},
+                files={"image": ("large.jpg", upload.getvalue(), "image/jpeg")},
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        with Image.open(BytesIO(response.content)) as returned:
+            self.assertEqual(returned.size, (MAX_PHOTO_SIDE // 2, MAX_PHOTO_SIDE))
+
+    def test_public_archive_rejects_masks_larger_than_processed_photos(self) -> None:
+        from server.background_removal import MAX_PHOTO_SIDE
+
+        client = TestClient(self.app)
+        mask = Image.new("RGBA", (MAX_PHOTO_SIDE + 1, 8), (0, 0, 0, 255))
+        response = client.post(
+            "/api/public/archive",
+            data={"proof": self.public_proof(client), "metadata_json": "{}"},
+            files={"mask": ("mask.png", png_bytes(mask), "image/png")},
+        )
+        self.assertEqual(response.status_code, 413, response.text)
 
     def test_public_archive_contains_guest_metadata_and_aligned_svg(self) -> None:
         mask = np.zeros((24, 32, 4), dtype=np.uint8)

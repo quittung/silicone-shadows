@@ -24,6 +24,7 @@ from ..artifacts import (
     normalize_source,
     validate_length,
 )
+from ..background_removal import MAX_PHOTO_SIDE, inference_photo
 from ..hosted import QueueError
 from ..models import GuestMetadata, IndependentSubmission, MainLength, PublicTicket
 from ..workspace import Workspace
@@ -43,8 +44,9 @@ def _decode_mask(data: bytes) -> tuple[np.ndarray, int, int]:
             if uploaded.format != "PNG":
                 raise HTTPException(status_code=400, detail="mask must be a PNG")
             width, height = uploaded.size
-            if width * height > MAX_PUBLIC_IMAGE_PIXELS:
-                raise HTTPException(status_code=413, detail="mask has too many pixels")
+            # Guest masks come from processed photos, which never exceed this size.
+            if max(width, height) > MAX_PHOTO_SIDE:
+                raise HTTPException(status_code=413, detail="mask is too large")
             alpha = np.asarray(uploaded.convert("RGBA").getchannel("A"), dtype=np.uint8)
     except OSError as error:
         raise HTTPException(status_code=400, detail="invalid mask") from error
@@ -73,7 +75,7 @@ def _decode_source(data: bytes) -> Image.Image:
             image = normalize_source(uploaded)
             image.load()
             return image
-    except OSError as error:
+    except (OSError, Image.DecompressionBombError) as error:
         raise HTTPException(status_code=400, detail="invalid source image") from error
 
 
@@ -191,18 +193,10 @@ def register(app: FastAPI, workspace: Workspace) -> None:
                 await image.close()
             if len(data) > MAX_PUBLIC_IMAGE_BYTES:
                 raise HTTPException(status_code=413, detail="image is too large")
-            try:
-                with Image.open(BytesIO(data)) as uploaded:
-                    image_format = uploaded.format
-                    width, height = uploaded.size
-                    uploaded.verify()
-            except OSError as error:
-                raise HTTPException(status_code=400, detail="invalid image") from error
-            if image_format not in ALLOWED_IMAGE_FORMATS:
-                raise HTTPException(status_code=400, detail="unsupported image format")
-            if width * height > MAX_PUBLIC_IMAGE_PIXELS:
-                raise HTTPException(status_code=413, detail="image has too many pixels")
-            result = await asyncio.to_thread(workspace.remove_background, data)
+            # Validate, orient and downscale before inference; retain transparency.
+            source = await asyncio.to_thread(_decode_source, data)
+            photo = await asyncio.to_thread(inference_photo, source)
+            result = await asyncio.to_thread(workspace.remove_background, photo)
             succeeded = True
         finally:
             archive_token = queue.finish(

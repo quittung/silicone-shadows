@@ -541,7 +541,8 @@ async function submissionBody(metadata, includeSource = false) {
   if (mainLength) body.append('main_length_json', JSON.stringify(mainLength));
   body.append('mask', await canvasBlob(maskCanvas), 'mask.png');
   if (archiveProof) body.append('proof', archiveProof);
-  if (includeSource) body.append('source', currentFile, currentFile.name || 'source.png');
+  // The source canvas matches the mask, which the server may have downscaled.
+  if (includeSource) body.append('source', await canvasBlob(sourceCanvas), 'source.png');
   return body;
 }
 

@@ -22,6 +22,13 @@ removal's footprint locally, before and after changes that may affect it:
 It reports resident memory after the first removal, after the rest of the
 sample images, and the process peak. Pass image paths to profile other inputs.
 
+Two settings keep large photos within the budget. `/api/editor/process` and
+the guest `/api/public/rembg` downscale uploads to a 2048 px longest side before
+inference (`MAX_PHOTO_SIDE`), and guest archives and submissions reject larger
+masks. The server also fixes glibc's mmap threshold at startup
+(`limit_heap_retention`) so freed image buffers return to the OS instead of
+staying resident after each request.
+
 ## Project structure
 
 ```text

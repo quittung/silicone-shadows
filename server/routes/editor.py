@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, Response
 
 from .. import editor_document as documents
 from .. import photo_candidates
+from ..background_removal import inference_photo
 from ..hosted import ClaimError
 from ..workspace import MAX_IMAGE_BYTES, CatalogImageUnavailable
 
@@ -135,15 +136,10 @@ def register(app, workspace):
         if len(data) > MAX_IMAGE_BYTES:
             raise HTTPException(413, "Image is too large.")
         async with processing:
+            # Orient and downscale before inference; retain transparency.
             image = await asyncio.to_thread(documents.decode_image, data)
-            # Normalize orientation before inference; retain transparency.
-            from io import BytesIO
-
-            normalized = BytesIO()
-            await asyncio.to_thread(image.save, normalized, format="PNG")
-            result = await asyncio.to_thread(
-                workspace.remove_background, normalized.getvalue()
-            )
+            photo = await asyncio.to_thread(inference_photo, image)
+            result = await asyncio.to_thread(workspace.remove_background, photo)
         return Response(
             result, media_type="image/png", headers={"Cache-Control": "no-store"}
         )

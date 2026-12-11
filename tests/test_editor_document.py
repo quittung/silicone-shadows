@@ -263,6 +263,32 @@ class EditorDocumentTest(unittest.TestCase):
                     release.set()
                 self.assertEqual(processing.result(timeout=3).status_code, 200)
 
+    def test_processing_downscales_large_photos_before_inference(self):
+        from io import BytesIO
+
+        from PIL import Image
+
+        from server.background_removal import MAX_PHOTO_SIDE
+
+        upload = BytesIO()
+        Image.new("RGB", (MAX_PHOTO_SIDE * 2, MAX_PHOTO_SIDE)).save(
+            upload, format="JPEG"
+        )
+        sizes = []
+
+        def inference(data):
+            with Image.open(BytesIO(data)) as image:
+                sizes.append(image.size)
+            return self.mask
+
+        with patch.object(self.workspace, "remove_background", side_effect=inference):
+            response = self.client.post(
+                "/api/editor/process",
+                files={"image": ("large.jpg", upload.getvalue(), "image/jpeg")},
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(sizes, [(MAX_PHOTO_SIDE, MAX_PHOTO_SIDE // 2)])
+
     def test_metadata_index_is_reused_until_dataset_changes(self):
         self.workspace.invalidate_record_cache()
         with patch.object(
