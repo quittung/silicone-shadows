@@ -108,8 +108,11 @@ backs up the current deployment, publishes non-HTML assets before HTML, and
 runs `admin/smoke_check.py` against the public site. The smoke checks load the
 pages and data endpoints, confirm the authentication boundary, and run one real
 guest background removal, which loads the model as the editor would. The
-service must then stay up without restarting, and its peak memory plus swap
-must stay within the budget set in the script. Backend deployments also back up SQLite and restart the service.
+service must then stay up without restarting. Backend deployments also back up
+SQLite and restart the service, whose peak memory plus swap must then stay
+within the budget set in the script. Static-only deployments keep the running
+process, so they report its memory without enforcing the budget: its peak
+reflects the whole uptime, not the deployed change.
 Failed checks restore the prior code; database backups are retained but never
 restored automatically.
 

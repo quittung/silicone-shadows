@@ -217,13 +217,17 @@ if [[ $(systemctl show -p MainPID --value "$service") != "$main_pid" || \
 fi
 # The host has about 950 MiB of RAM. After the smoke checks have loaded the
 # background-removal model, the service's peak RAM plus swap must leave room
-# for the OS and nginx; measured at about 630 MiB in November 2026.
+# for the OS and nginx; measured at about 495 MiB in December 2026.
 memory_budget_mib=750
 peak=$(( $(systemctl show -p MemoryPeak --value "$service") / 1048576 ))
 memory=$(( $(systemctl show -p MemoryCurrent --value "$service") / 1048576 ))
 swap=$(( $(systemctl show -p MemorySwapCurrent --value "$service") / 1048576 ))
 echo "Service memory: $memory MiB RAM (peak $peak MiB), $swap MiB swap; budget $memory_budget_mib MiB"
-if (( peak + swap > memory_budget_mib )); then
+# Static-only deploys keep the running process, whose peak and swap reflect its
+# whole uptime rather than this deploy, so only a fresh start is held to it.
+if [[ $backend_changed -eq 0 ]]; then
+  echo "Static-only deploy kept the running service; memory budget not enforced"
+elif (( peak + swap > memory_budget_mib )); then
   echo "Service memory exceeds the $memory_budget_mib MiB budget; profile it with admin/memory_profile.py" >&2
   false
 fi
