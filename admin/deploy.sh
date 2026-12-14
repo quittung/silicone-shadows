@@ -234,4 +234,12 @@ fi
 
 trap - ERR INT TERM HUP
 echo "Deployment verified: $stamp"
+
+# Prune only after a verified deployment, so a failed one keeps its staged files
+# for inspection. Timestamped names sort chronologically.
+backups_to_keep=10
+cd "$app"
+rm -rf -- .deploy-staging
+find .deploy-backups -mindepth 1 -maxdepth 1 -type d -name '20*T*Z' -print0 |
+  sort -z | head -z -n "-$backups_to_keep" | xargs -0 -r rm -rf --
 REMOTE

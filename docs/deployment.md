@@ -131,8 +131,10 @@ SQLite and restart the service, whose peak memory plus swap must then stay
 within the budget set in the script. Static-only deployments keep the running
 process, so they report its memory without enforcing the budget: its peak
 reflects the whole uptime, not the deployed change.
-Failed checks restore the prior code; database backups are retained but never
-restored automatically.
+Failed checks restore the prior code; database backups are never restored
+automatically. A verified deployment removes all staged files and keeps the 10
+newest backups, including their database copies. Copy a backup elsewhere to
+keep it longer.
 
 The smoke checks also work on their own from any machine:
 
